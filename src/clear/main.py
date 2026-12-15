@@ -27,6 +27,7 @@ from clear.models import (
     CMUVisibilityRequest,
     MintQuoteRequest,
     MintRequest,
+    RestoreRequest,
     RetireRequest,
     RootSendRequest,
     ServiceAttestationRequest,
@@ -354,6 +355,7 @@ def create_app(
                     "disabled": False,
                 },
                 "7": {"supported": True},
+                "9": {"supported": True},
             },
         }
 
@@ -468,6 +470,12 @@ def create_app(
         except ClearError as exc:
             return _protocol_error(str(exc), 12000)
         return {"signatures": signatures}
+
+    @app.post("/v1/restore")
+    def restore(request: RestoreRequest):
+        return JSONResponse(
+            store.restore(request.outputs), headers={"Cache-Control": "no-store"}
+        )
 
     @app.post("/v1/checkstate")
     async def check_state(request: CheckStateRequest):

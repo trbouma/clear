@@ -18,6 +18,7 @@ protocol experiment, not a production mint.
 - treasurer-authorized `clear` mint quotes;
 - blinded issuance with idempotent request handling;
 - atomic same-currency swaps;
+- [NUT-09 recovery of issuance and swap signatures](api.md#restoring-a-lost-response);
 - proof signature validation and spent-state checks;
 - protected proof retirement;
 - SQLite supply and audit accounting;

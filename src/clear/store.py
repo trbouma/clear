@@ -14,7 +14,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from clear.crypto import Keyset
-from clear.models import BlindedMessage, Proof
+from clear.models import BlindedMessage, Proof, RestoreOutput
 from clear.treasury_auth import TreasuryAuthError, npub_to_hex, verify_envelope
 
 
@@ -864,6 +864,32 @@ class Store:
             self._spend(connection, verified, "retire", keyset.id)
             self._audit(connection, "retire", amount, memo, keyset.id)
         return {"amount": amount, "unit": keyset.unit}
+
+    def restore(self, outputs: list[RestoreOutput]) -> dict:
+        """NUT-09 lookup against one snapshot of previously committed outputs."""
+        points = [output.blinded_secret for output in outputs]
+        placeholders = ",".join("?" for _ in points)
+        with self._connection() as connection:
+            rows = {
+                row["b_"]: row
+                for row in connection.execute(
+                    "SELECT b_, keyset_id, amount, c_ FROM signed_outputs "
+                    f"WHERE b_ IN ({placeholders})",
+                    points,
+                )
+            }
+        matched = []
+        signatures = []
+        for output in outputs:
+            row = rows.get(output.blinded_secret)
+            if row is None or row["keyset_id"] != output.id:
+                continue
+            if output.amount not in (0, row["amount"]):
+                continue
+            terms = {"id": row["keyset_id"], "amount": row["amount"]}
+            matched.append({**terms, "B_": row["b_"]})
+            signatures.append({**terms, "C_": row["c_"]})
+        return {"outputs": matched, "signatures": signatures}
 
     def states(self, ys: list[str]) -> list[dict]:
         if not ys:

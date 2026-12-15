@@ -436,6 +436,19 @@ same blinded output from being signed twice.
 Each row records the signing `keyset_id`. This allows inspection by CMU, while
 the primary key remains global for the mint database.
 
+The public NUT-09 endpoint reads committed rows from this table in one
+query. It matches the original blinded point and exact keyset ID and uses
+the stored denomination. A positive denomination must match. Zero is an
+unknown denomination for restoration only. Neither the signer nor treasury
+authorization runs during a lookup. Preserve these rows for both replay
+protection and recovery, including for older keysets and spent Mint Notes.
+
+The endpoint uses the existing schema and index. No migration or backfill
+is needed. After a normal container refresh, verify public
+`GET /v1/info` advertises NUT-09 and check that an unknown blinded output
+for the configured keyset returns empty arrays. Verify the operator-only
+surface omits the restore route. Keep request and response bodies out of logs.
+
 ## Spent-State Tables
 
 ### `spent_proofs`

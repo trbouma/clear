@@ -25,7 +25,33 @@ description: Initial Cashu and operator endpoints exposed by Clear.
 | `GET` | `/v1/mint/quote/clear/{id}` | Read quote authorization and issuance totals |
 | `POST` | `/v1/mint/clear` | Exchange an authorized quote for blind signatures |
 | `POST` | `/v1/swap` | Atomically exchange proofs for new blind signatures |
+| `POST` | `/v1/restore` | Recover previously committed blind signatures (NUT-09) |
 | `POST` | `/v1/checkstate` | Check whether proof secrets are unspent or spent |
+
+## Restoring a lost response
+
+If a wallet loses the response to issuance or a swap, it can request
+the original blind signatures through [Cashu NUT-09](https://github.com/cashubtc/nuts/blob/main/09.md).
+Check that `GET /v1/info` reports `nuts["9"].supported` before relying on it.
+
+Send `POST /v1/restore` to the same mint with an `outputs` array of 1–256
+original blinded messages. Include each compressed `B_` point in its original
+hex encoding, the exact keyset `id` and the denomination `amount`. A wallet
+that has lost the denomination may supply zero for this lookup only.
+
+Clear returns parallel `outputs` and `signatures` arrays in request order.
+The signature at each position belongs to the output at that position.
+Both carry the stored amount and keyset ID. Unknown points, wrong keysets
+and conflicting positive amounts are omitted. No matches produce two empty
+arrays. Repeating a lookup never signs new value or marks a Mint Note spent.
+
+Keep output secrets and blinding factors private and durable before sending
+the original request. They are needed locally to recover usable proofs.
+Check that every expected output matches exactly once, then unblind and
+verify proof states with `/v1/checkstate`. A restored signature can belong
+to an already spent Mint Note. Missing results do not establish that a
+debit failed. Keep an uncertain operation pending and reconcile it before
+attempting any further payment.
 
 ## Prototype operator boundary
 

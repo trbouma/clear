@@ -44,6 +44,17 @@ class SwapRequest(BaseModel):
     outputs: list[BlindedMessage] = Field(min_length=1, max_length=128)
 
 
+class RestoreOutput(ProtocolModel):
+    # A recovering wallet may know the blinded point before its denomination.
+    amount: int = Field(ge=0, strict=True)
+    id: str = Field(min_length=1, max_length=128)
+    blinded_secret: str = Field(alias="B_", pattern=r"^0[23][0-9a-fA-F]{64}$")
+
+
+class RestoreRequest(BaseModel):
+    outputs: list[RestoreOutput] = Field(min_length=1, max_length=256)
+
+
 class CheckStateRequest(BaseModel):
     Ys: list[str] = Field(min_length=1, max_length=256)
 

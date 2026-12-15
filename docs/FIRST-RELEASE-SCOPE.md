@@ -186,8 +186,14 @@ in [Clear DevOps Recommendations](CLEAR-DEVOPS-RECOMMENDATIONS.md).
 
 ## Explicitly deferred
 
+Prioritize the existing-protocol wallet pilot before adding another
+cryptographic suite. The rationale, current identity discrepancy, and
+conditions for revisiting BLS are recorded in
+[Existing Protocol First: BLS12-381 Considerations](EXISTING-PROTOCOL-FIRST-AND-BLS-CONSIDERATIONS.md).
+
 The first release does not include:
 
+- BLS12-381 keysets or Nutroot spending authorization;
 - mint clusters;
 - mint-to-mint nullifier reservation or spent-state synchronization;
 - issuance of one CMU across independently operating databases;
