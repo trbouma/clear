@@ -51,6 +51,7 @@ underlying keyset.
 | `treasury_nonces` | Replay protection for signed treasury requests | Shared replay set across treasury actions |
 | `commissioning_verifications` | Durable root-verification results and non-secret evidence | One row per verification run |
 | `treasury_state` | Fail-closed treasury enablement state | Deployment-level singleton |
+| `service_commissioning` | Mint-service commissioning state and signed event records | Deployment-level singleton |
 | `mint_quotes` | Issuance authorization quotes | Each quote records `keyset_id` and `unit` |
 | `issue_batches` | Idempotency records for mint requests | Indirectly scoped by quote |
 | `signed_outputs` | Blinded outputs already signed by the mint | Each signed output records `keyset_id` |
@@ -602,3 +603,148 @@ treasurer never needs, receives, or backs up the keyset secret for their CMU.
 For the root/legacy CMU, restore requires the same `CLEAR_MASTER_SECRET`, and
 if configured, the same `CLEAR_ROOT_AUTHORITY_NPUB`, because the keyset is
 derived rather than stored as an encrypted random secret.
+
+
+## Proposed PostgreSQL migration
+
+**Phase 1 implemented.** SQLite remains the only authoritative store.
+The offline checks below are separate from the mint and its startup path.
+Stages 2–4 remain proposals. There is no PostgreSQL connection, import,
+schema change or automatic migration in this phase.
+
+### Baseline and design choice
+
+A disposable mint at revision `44e8c8f`, schema version 5, produced the 13 application tables
+above and 11 explicit indexes. The SQLite baseline passed 287 tests and
+Ruff. Both Compose services explicitly pass the same SQLite file to
+`clear`. The operator service runs the `all` surface, so stopping public
+traffic alone does not stop writers.
+
+Keep the existing Store interface and shared business rules. Use synchronous
+psycopg for PostgreSQL, following Spurline's explicit backend selection.
+Adopt OakGate's separate migration role, versioned schema and conservative
+writer serialization. Prefer a dedicated PostgreSQL 17 service, private
+network, database and storage volume for Clear. Keep the mint's deployment
+and credentials independent of OakGate and Spurline.
+
+- [OakGate storage and locking](https://github.com/trbouma/oakgate/blob/main/docs/032-postgresql-storage.md)
+  and [controlled cutover](https://github.com/trbouma/oakgate/blob/main/docs/033-postgresql-cutover.md)
+- [Spurline offline migration](https://github.com/trbouma/spurline/blob/main/docs/sqlite-postgresql-migration.md)
+
+### Stage 1 — SQLite baseline and offline preflight
+
+The [frozen v5 manifest](../src/clear/sqlite_v5.sql) records the tables,
+constraints and explicit indexes of a freshly initialized disposable mint.
+It is an inspection reference only. Never apply this file to mint storage.
+A future schema change needs a separately reviewed baseline.
+
+Use a **protected, offline, standalone SQLite-native backup** containing all
+committed WAL data. Keep it in a private directory. Do not point the tool at
+the running mint or copy just the main database file from a WAL deployment.
+Do not remove journal or WAL files to make a check pass. Create a new
+consistent backup instead.
+
+```sh
+poetry run python -m clear.sqlite_baseline /secure/offline/clear-backup.sqlite3
+```
+
+The [inspector](../src/clear/sqlite_baseline.py) requires an explicit path.
+It refuses visible WAL, shared memory or journal sidecars. It opens the
+snapshot read-only in immutable mode, which assumes nobody can change it.
+The absence of sidecars cannot prove a snapshot is complete or offline.
+It builds the reference schema in memory and never loads mint settings,
+calls Store initialization, decrypts keysets, signs notes or repairs rows.
+
+Exit 0 reports the schema version, explicit index count and per-table row
+counts as JSON. Treat counts as operational information. A failed check
+exits nonzero. Investigate the source version or backup before continuing.
+Do not change identity, readiness or accounting data to pass the check.
+
+The checks cover:
+
+- version, schema definitions, SQLite integrity, foreign keys, required
+  values, primary keys and storage classes. The three additive CMU fields
+  may appear in different positions on upgraded deployments.
+- root metadata binding, material categories, singleton state, latest
+  successful verification when enabled, grant usage, audit sequence and
+  basic JSON container structure.
+- quote capacity and issuance batches, signed output totals per issuing
+  quote, and issuance, swaps and retirement reconciled independently per
+  keyset against the audit log. No amounts are combined across CMUs.
+
+This is a compatibility check. It cannot establish the authenticity of
+a backup, verify private key availability, validate cryptographic evidence
+or prove that all historical rows are present. Restore testing and a full
+source-to-target comparison remain necessary before cutover.
+
+The [disposable contract suite](../tests/test_sqlite_baseline.py) exercises
+a committed WAL backup, commissioning history with tied timestamps, a
+treasurer-created CMU, outstanding and partially issued quotes, issuance
+retries, grant replay, swaps, retirement and NUT-09 recovery. A restored
+note must be spendable once. The source must retain its original state.
+Run the focused checks with `poetry run pytest tests/test_sqlite_baseline.py`.
+
+### Stage 2 — Add opt-in PostgreSQL storage
+
+Separate connection handling, schema installation and transaction boundaries
+from Store business rules. Keep SQLite as the default. Use an explicit
+PostgreSQL setting for both services, reject conflicting CLI options and
+fail startup if the selected target is unavailable, empty or incompatible.
+Provision a fresh mint separately from importing an existing one. The
+runtime role must not create schema objects or silently seed a replacement mint.
+
+- Preserve SQLite integer range with PostgreSQL BIGINT for amounts, counters,
+  timestamps and audit IDs. Keep opaque text and encrypted material intact.
+  Port parameter binding, row access, conflict handling and schema inspection
+  explicitly. Test aggregate result types and nullable query parameters.
+- Preserve global uniqueness of signed outputs, spent proofs, issuance
+  request hashes and treasury nonces. Keep existing per-keyset checks.
+- Replace the implicit latest verification query on SQLite `rowid` with
+  an explicit unique ordering column populated in source row order.
+  Timestamps can tie. Preserve the audit IDs and source high-water marks,
+  and test that subsequent inserts advance both sequences.
+- Use a common transaction-scoped advisory lock for all mint writers in
+  both processes. Acquire it in a separate statement before decision reads
+  under READ COMMITTED. Include quote creation and startup mutations that
+  currently bypass `Store._transaction()`. Keep constraints as an independent
+  guard. Bound lock waits and roll back the entire operation on failure.
+  Revisit parallel writes only after measuring representative workloads.
+- Keep the PostgreSQL migration revision separate from Clear's logical
+  schema version. The commissioning fingerprint includes schema and software
+  versions. Verify readiness before and after startup and preserve normal
+  invalidation. Never force-enable treasury operations to pass a migration.
+
+### Stage 3 — Prove parity and recovery offline
+
+Build separate snapshot, import and compare commands. Obtain a consistent
+SQLite backup including committed WAL data. Require an isolated empty,
+migrated target. Copy all 13 tables in one transaction and compare every
+column with deterministic ordering and explicit handling of nulls and
+generated fields. Verify per-CMU supply, quote capacity, audit order,
+commissioning selection and replay state. Abort on any mismatch. Keep the
+importer independent of mint signing, key decryption and network services.
+
+Run the same contract suite on both engines. Race separate connections
+against the same quote, proof, grant and nonce. Confirm one effective
+mutation, stable retries and no partial accounting on failure. Test
+cross-process CMU discovery, restart, restoration of previously signed
+outputs, rejection of previously spent notes and acceptance of valid
+pre-migration notes on isolated fixtures. Rehearse a PostgreSQL backup
+restore before scheduling a live switch.
+
+### Stage 4 — Controlled cutover
+
+Rehearse on a protected snapshot first. For the final transfer drain traffic,
+stop both services and any other writers, retain a verified SQLite backup
+and fence the old store against reopening. Preserve the existing mint URL,
+service identity, root and key-encryption configuration separately. Import
+and independently compare the final snapshot. Verify both surfaces against
+the same target before reopening traffic. Do not issue or spend live notes
+as an automatic health check.
+
+**Rollback boundary:** Before any new authoritative writes, a failed switch
+can return to the frozen source after stopping PostgreSQL writers and
+checking both stores. Once PostgreSQL accepts new writes, reverting to the
+old SQLite snapshot could lose issuance or make spent notes spendable again.
+Stop traffic and recover from the current ledger or reconcile every change
+before switching back. Never run both databases as independent authorities.
