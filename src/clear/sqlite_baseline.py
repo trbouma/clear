@@ -6,7 +6,7 @@ Deliberately independent of Settings, Store, keys and application startup.
 import argparse
 import json
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 VERSION = 5
@@ -246,11 +246,16 @@ def _standalone(path):
         raise BaselineError("expected an offline standalone SQLite backup")
 
 
-def inspect_snapshot(snapshot: Path) -> dict:
-    """Require an offline SQLite-native backup with no concurrent writers."""
+@contextmanager
+def validated_snapshot(snapshot: Path):
+    """Keep the inspected, standalone file open through offline comparison."""
     try:
-        path = snapshot.resolve(strict=True)
+        try:
+            path = snapshot.resolve(strict=True)
+        except RuntimeError as exc:
+            raise BaselineError("cannot resolve SQLite snapshot") from exc
         _standalone(path)
+        initial = path.stat()
         # Immutable mode never creates WAL sidecars. It is unsafe on live files.
         uri = path.as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as db:
@@ -265,10 +270,26 @@ def inspect_snapshot(snapshot: Path) -> dict:
             _check_json(db)
             _check_identity(db, counts)
             _check_accounting(db)
-        _standalone(path)
-    except (sqlite3.Error, OSError, RuntimeError) as exc:
+            report = {"schema_version": VERSION, "indexes": indexes, "rows": counts}
+            yield db, tables, report
+            _standalone(path)
+            final = path.stat()
+            if (
+                initial.st_ino != final.st_ino
+                or initial.st_dev != final.st_dev
+                or initial.st_size != final.st_size
+                or initial.st_mtime_ns != final.st_mtime_ns
+                or initial.st_ctime_ns != final.st_ctime_ns
+            ):
+                raise BaselineError("SQLite snapshot changed during validation")
+    except (sqlite3.Error, OSError) as exc:
         raise BaselineError("cannot validate SQLite snapshot") from exc
-    return {"schema_version": VERSION, "indexes": indexes, "rows": counts}
+
+
+def inspect_snapshot(snapshot: Path) -> dict:
+    """Require an offline SQLite-native backup with no concurrent writers."""
+    with validated_snapshot(snapshot) as (_, _, report):
+        return report
 
 
 def main():

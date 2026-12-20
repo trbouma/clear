@@ -608,9 +608,9 @@ derived rather than stored as an encrypted random secret.
 
 ## PostgreSQL migration
 
-Phases 1 and 2 are implemented. Existing deployments continue using SQLite.
-The offline checks below remain separate from startup. Import and production
-cutover are future work.
+Phases 1 through 3 are implemented. Existing deployments continue using
+SQLite. Snapshot, import and comparison are separate from startup.
+Production cutover remains a separate future operation.
 
 ### Baseline and design choice
 
@@ -689,7 +689,7 @@ Run the focused checks with `poetry run pytest tests/test_sqlite_baseline.py`.
 **Keep every existing mint on SQLite.** Changing a URL cannot transfer
 outstanding credits, issuance promises, spent-proof history or service
 identity. Never initialize an empty database with an existing mint's keys.
-Stage 3 will supply an offline importer and parity checks. There is no
+Stage 3 supplies an offline importer and parity checks. There is no
 automatic migration, dual write or fallback to another backend.
 
 #### Selecting storage
@@ -763,8 +763,8 @@ operation. Clear does not automatically replay an ambiguous commit.
 Amounts, counters and timestamps use BIGINT. Unique constraints protect
 blinded outputs, spent proofs, issuance hashes and treasury nonces.
 Generated audit IDs and verification order preserve insertion order even
-when timestamps tie. A future importer must copy the original audit IDs,
-map SQLite row order to verification order and advance both sequences
+when timestamps tie. The offline importer copies the original audit IDs,
+maps SQLite row order to verification order and advances both sequences
 beyond the source high-water marks. The physical revision and catalog
 signature are independent of the logical commissioning fingerprint.
 
@@ -788,21 +788,110 @@ imported production ledger.
 
 ### Stage 3 — Prove parity and recovery offline
 
-Build separate snapshot, import and compare commands. Obtain a consistent
-SQLite backup including committed WAL data. Require an isolated empty,
-migrated target. Copy all 13 tables in one transaction and compare every
-column with deterministic ordering and explicit handling of nulls and
-generated fields. Verify per-CMU supply, quote capacity, audit order,
-commissioning selection and replay state. Abort on any mismatch. Keep the
-importer independent of mint signing, key decryption and network services.
+**Leave the authoritative mint on SQLite.** This stage transfers an offline
+copy to a disposable PostgreSQL database. It does not switch either service,
+move the root wallet, configure keys or open the copy to holders. Never
+expose a rehearsal mint to wallet traffic. A duplicate ledger with access
+to production keys could accept a second spend.
 
-Run the same contract suite on both engines. Race separate connections
-against the same quote, proof, grant and nonce. Confirm one effective
-mutation, stable retries and no partial accounting on failure. Test
-cross-process CMU discovery, restart, restoration of previously signed
-outputs, rejection of previously spent notes and acceptance of valid
-pre-migration notes on isolated fixtures. Rehearse a PostgreSQL backup
-restore before scheduling a live switch.
+#### Capture and validate a consistent snapshot
+
+Use a private, protected workspace with sufficient space for the source,
+snapshot, database and archive. Keep backups, dumps and reports outside
+Git. Protect them as mint data. For a rehearsal use an authorized offline
+source with its committed WAL intact. Use a new destination filename.
+
+```sh
+umask 077
+mkdir -m 700 /secure/rehearsal
+poetry run python -m clear.migration snapshot \
+  /secure/source/clear.sqlite3 /secure/rehearsal/clear-v5.sqlite3
+poetry run python -m clear.sqlite_baseline /secure/rehearsal/clear-v5.sqlite3
+```
+
+The [migration tool](../src/clear/migration.py) opens the source in
+read-only mode and uses SQLite's native backup API. SQLite may need access
+to its WAL and shared memory files. Only committed changes visible to the
+snapshot are captured. Keep the source sidecars together. The backup runs
+the Stage 1 checks before publishing the standalone file with private
+permissions. Existing destinations and visible sidecars are refused.
+Keep the completed snapshot immutable throughout import and comparison.
+
+#### Import once and compare independently
+
+Provision a separate empty UTF-8 PostgreSQL 17 database and roles as in
+Stage 2. Block all application connections to it. Use a private environment
+with the non-superuser schema owner's `CLEAR_MIGRATION_DATABASE_URL` and
+`CLEAR_POSTGRES_RUNTIME_ROLE` exported. Use plain `init` without
+`--new-mint`. Skip installation if the empty revision is already installed.
+The example expects the URL to select a database named `clear_rehearsal`.
+
+```sh
+poetry run python -m clear.postgres_admin init
+poetry run python -m clear.migration import /secure/rehearsal/clear-v5.sqlite3 \
+  --database clear_rehearsal
+poetry run python -m clear.migration compare /secure/rehearsal/clear-v5.sqlite3 \
+  --database clear_rehearsal
+```
+
+Both commands require an explicit target name matching the owner's URL.
+They check the physical revision, schema signature, isolation and sequence
+configuration. They do not read mint settings, contact a wallet, sign notes
+or decrypt keysets. The import holds the shared writer lock and exclusive
+table locks. It refuses existing ledger rows or previously advanced
+sequences. Do not clear or reseed a database to resolve an error.
+
+The importer streams all 13 tables in dependency order using named columns.
+The SQLite preflight reconciles per-CMU supply, swap and retirement totals,
+authorized quote capacity, grants and verification state. An exact comparison
+then checks every field of every row, including nulls, encrypted material,
+signatures, request hashes, spent proofs, nonces and audit IDs. Both engines
+sort by primary key using byte ordering for UTF-8 text. Verification order
+uses the original SQLite rowid, including gaps. Transactional sequence
+restarts preserve the audit high-water mark even after deletions.
+
+A mismatch before commit rolls back rows and sequence changes. The separate
+`compare` command opens a read-only transaction and repeats the checks.
+Run it before starting services or making any test writes. A successful
+command emits JSON with counts and exits zero. Treat any error as a stop
+condition. If the connection fails during commit, check the target using
+`compare` before deciding what happened. Never retry against a populated
+database. Investigate failures on a fresh isolated copy.
+
+#### Prove the backup can be restored
+
+Use matching PostgreSQL 17 tools and private libpq service profiles. In this
+example `clear_lab` selects the imported database and `clear_restore` selects
+a second **empty** database with the same owner and roles. Restore the whole
+archive, including schema and grants. Do not run `init` on the restore target.
+
+```sh
+pg_dump --dbname=service=clear_lab --format=custom \
+  --file=/secure/rehearsal/clear.dump
+pg_restore --dbname=service=clear_restore --exit-on-error --single-transaction \
+  /secure/rehearsal/clear.dump
+```
+
+Set the migration URL privately to the second database, then repeat the
+comparison against the original snapshot. Verify the restored grants with
+the runtime URL pointing at the same restore target.
+
+```sh
+poetry run python -m clear.migration compare /secure/rehearsal/clear-v5.sqlite3 \
+  --database clear_restore
+unset CLEAR_MIGRATION_DATABASE_URL CLEAR_POSTGRES_RUNTIME_ROLE
+poetry run python -m clear.postgres_admin check
+```
+
+The automated rehearsal uses synthetic identities and separate databases.
+It checks recovery of original signatures, partial quote capacity, previously
+spent notes, one-time spending of a valid pre-transfer note, restart,
+cross-process CMU discovery and competing writes for quotes, proofs, grants
+and nonces. It also injects a comparison failure and verifies rollback.
+Run `CLEAR_TEST_POSTGRES=1 poetry run pytest` with the Stage 2 prerequisites
+plus `pg_dump` and `pg_restore`. Test results on disposable data do not
+certify a specific deployment. A protected rehearsal with that deployment's
+snapshot and a separately planned cutover are still required.
 
 ### Stage 4 — Controlled cutover
 

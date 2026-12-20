@@ -138,7 +138,7 @@ def test_additive_cmu_order(empty):
     assert inspect_snapshot(empty)["rows"]["cmus"] == 1
 
 
-def test_v5_accounting_and_recovery_contract(tmp_path):
+def exercise_recovery_contract(tmp_path, restore):
     config = settings(tmp_path)
     app = create_app(config)
     root = app.state.keyset
@@ -181,7 +181,7 @@ def test_v5_accounting_and_recovery_contract(tmp_path):
     report = inspect_snapshot(snapshot)
     assert all(report["rows"].values())
     assert "private-value" not in json.dumps(report)
-    restored = replace(config, database_path=snapshot)
+    restored = restore(config, snapshot)
     with TestClient(create_app(restored)) as client:
         store = client.app.state.store
         assert store.commissioning_status()["treasury_enabled"]
@@ -214,6 +214,13 @@ def test_v5_accounting_and_recovery_contract(tmp_path):
             == 400
         )
     assert inspect_snapshot(config.database_path) == report
+    return snapshot, report, root.id, other.id
+
+
+def test_v5_accounting_and_recovery_contract(tmp_path):
+    snapshot, report, root_id, other_id = exercise_recovery_contract(
+        tmp_path, lambda config, path: replace(config, database_path=path)
+    )
     assert (
         inspect_snapshot(snapshot)["rows"]["spent_proofs"]
         == report["rows"]["spent_proofs"] + 1
@@ -221,7 +228,7 @@ def test_v5_accounting_and_recovery_contract(tmp_path):
     with closing(sqlite3.connect(snapshot)) as db, db:
         db.execute(
             "UPDATE spent_proofs SET keyset_id=? WHERE reason='retire' AND keyset_id=?",
-            (root.id, other.id),
+            (root_id, other_id),
         )
     with pytest.raises(BaselineError, match="per-CMU"):
         inspect_snapshot(snapshot)

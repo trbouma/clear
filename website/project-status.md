@@ -22,8 +22,11 @@ protocol experiment, not a production mint.
 - proof signature validation and spent-state checks;
 - protected proof retirement;
 - supply and audit accounting with SQLite by default and optional PostgreSQL
-  for new mints. Existing mints should stay on SQLite until offline import
-  and recovery have been verified;
+  for new mints;
+- offline migration tools that copy and compare a SQLite snapshot with
+  PostgreSQL. Tests with disposable credits verify that a restored mint
+  accepts an unspent note once and continues to reject spent notes.
+  Existing deployments remain on SQLite pending a separate cutover;
 - Docker deployment with separate public and privileged API URLs;
 - wallet-facing currency and unit aliases;
 - privileged `clear-root` bootstrap, issuance, treasury wallet, exact export,

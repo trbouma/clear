@@ -278,10 +278,12 @@ The required acceptance gate before treasurer access is described in
 [Root Commissioning and Treasury Readiness](docs/ROOT-COMMISSIONING-AND-TREASURY-READINESS-DESIGN.md).
 The accepted implementation boundary for the first release is described in
 [First Release Scope](docs/FIRST-RELEASE-SCOPE.md).
-**Keep existing mints on SQLite.** Phase 2 adds optional PostgreSQL for a
-separately provisioned new mint. Changing the backend does not transfer
-balances, spent proofs, keysets or recovery records. See the
-[PostgreSQL setup and tests](docs/CLEAR-MINT-DATA-SCHEMA.md#stage-2--opt-in-postgresql-storage).
+
+**Keep existing mints on SQLite.** Clear supports
+[optional PostgreSQL for new mints](docs/CLEAR-MINT-DATA-SCHEMA.md#stage-2--opt-in-postgresql-storage).
+Phase 3 adds an [offline transfer and recovery rehearsal](docs/CLEAR-MINT-DATA-SCHEMA.md#stage-3--prove-parity-and-recovery-offline).
+Changing a database URL does not transfer balances, spent proofs, keysets or
+recovery records. Production cutover remains a separate step.
 
 The schema, CMU separation rules, and keyset storage model are
 described in

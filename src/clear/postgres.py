@@ -117,12 +117,16 @@ def signature(raw):
     return digest.hexdigest()
 
 
-def check_schema(raw):
+def check_revision(raw):
     metadata = raw.execute(
         "SELECT revision, signature FROM clear_mint.storage_revision"
     ).fetchall()
     if metadata != [{"revision": 1, "signature": signature(raw)}]:
         raise StorageError("PostgreSQL schema missing or incompatible")
+
+
+def check_schema(raw):
+    check_revision(raw)
     if raw.execute("""
         SELECT 1 FROM pg_roles WHERE rolname=current_user AND
         (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
