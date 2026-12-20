@@ -40,6 +40,8 @@ def main() -> None:
     settings = Settings.from_env()
     overrides = {}
     if args.database is not None:
+        if settings.postgres_url is not None:
+            raise ValueError("--database is only valid with SQLite")
         overrides["database_path"] = args.database
     if args.currency_name is not None:
         overrides["currency_name"] = args.currency_name

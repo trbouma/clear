@@ -61,22 +61,16 @@ def _protocol_error(detail: str, code: int = 10000) -> JSONResponse:
     return JSONResponse({"detail": detail, "code": code}, status_code=400)
 
 
-def create_app(
-    settings: Settings | None = None,
-    *,
-    surface: str = "all",
-) -> FastAPI:
-    if surface not in {"all", "public", "operator"}:
-        raise ValueError("surface must be one of: all, public, operator")
-    configured = settings or Settings.from_env()
+def build_store(configured: Settings) -> Store:
     keyset = Keyset(
         configured.master_secret,
         max_order=configured.max_order,
         root_authority_npub=configured.root_authority_npub,
     )
-    store = Store(
+    return Store(
         configured.database_path,
         keyset,
+        postgres_url=configured.postgres_url,
         key_encryption_key=configured.key_encryption_key or configured.master_secret,
         legacy_friendly_name=(
             configured.currency_alias
@@ -91,6 +85,18 @@ def create_app(
         software_version=__version__,
         mint_service_npub=configured.mint_service_npub,
     )
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    surface: str = "all",
+) -> FastAPI:
+    if surface not in {"all", "public", "operator"}:
+        raise ValueError("surface must be one of: all, public, operator")
+    configured = settings or Settings.from_env()
+    store = build_store(configured)
+    keyset = store.keyset
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -110,6 +116,16 @@ def create_app(
     app.state.settings = configured
     app.state.keyset = keyset
     app.state.store = store
+    if configured.postgres_url is not None:
+        from clear.postgres import StorageError
+
+        @app.exception_handler(StorageError)
+        async def unavailable(_request, _error):
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Storage unavailable. Check operation state."},
+            )
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],

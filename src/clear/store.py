@@ -1,4 +1,4 @@
-"""Atomic SQLite accounting for Clear issuance and proof retirement."""
+"""Atomic accounting for Clear issuance and proof retirement."""
 
 from __future__ import annotations
 
@@ -29,9 +29,10 @@ COMMISSIONING_PROFILE_VERSION = 1
 class Store:
     def __init__(
         self,
-        database_path: Path,
+        database_path: Path | None,
         keyset: Keyset,
         *,
+        postgres_url: str | None = None,
         key_encryption_key: str | None = None,
         legacy_friendly_name: str | None = None,
         legacy_friendly_unit_alias: str | None = None,
@@ -39,6 +40,9 @@ class Store:
         software_version: str = "unknown",
         mint_service_npub: str | None = None,
     ):
+        if (database_path is None) == (postgres_url is None):
+            raise ValueError("choose exactly one Clear database")
+        self.postgres_url = postgres_url
         self.database_path = database_path
         self.keyset = keyset
         self.key_encryption_key = key_encryption_key
@@ -51,6 +55,15 @@ class Store:
         self.keyset_order: list[str] = [keyset.id]
 
     def initialize(self) -> None:
+        if self.postgres_url is not None:
+            from clear.postgres import check_schema
+
+            with self._transaction() as connection:
+                check_schema(connection.raw)
+                self._verify_postgres_mint(connection)
+                self._load_persisted_keysets(connection)
+                self._invalidate_stale_readiness(connection)
+            return
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as connection:
             self._configure_sqlite_database(connection)
@@ -185,24 +198,49 @@ class Store:
             self._bind_mint_service_identity(connection)
             self._ensure_cmu_columns(connection)
             self._ensure_indexes(connection)
-            self._ensure_legacy_cmu(connection)
-            self._ensure_legacy_cmu_display_metadata(connection)
-            self._load_persisted_keysets(connection)
-            now = self._now()
-            connection.execute(
-                "INSERT OR IGNORE INTO treasury_state "
-                "(id, enabled, verification_id, reason, updated_at) "
-                "VALUES (1, 0, NULL, 'verification required', ?)",
-                (now,),
-            )
-            connection.execute(
-                "INSERT OR IGNORE INTO service_commissioning "
-                "(id, state, operator_npub, request_event, attestation_event, "
-                "descriptor_event, updated_at) "
-                "VALUES (1, 'bootstrapped', NULL, NULL, NULL, NULL, ?)",
-                (now,),
-            )
-            self._invalidate_stale_readiness(connection)
+            self._seed_mint(connection)
+
+    def _verify_postgres_mint(self, connection) -> None:
+        # Only explicit provisioning may create identities or singletons.
+        rows = connection.execute("SELECT key, value FROM mint_metadata")
+        metadata = {row["key"]: row["value"] for row in rows}
+        if (
+            metadata.get("schema_version") != str(SCHEMA_VERSION)
+            or metadata.get("keyset_id") != self.keyset.id
+            or metadata.get("keyset_fingerprint") != self.keyset.fingerprint
+            or metadata.get("protocol_unit") != self.keyset.unit
+            or metadata.get("mint_service_npub") != self.mint_service_npub
+        ):
+            raise RuntimeError("PostgreSQL mint identity or schema mismatch")
+        if not connection.execute(
+            "SELECT 1 FROM cmus c, treasury_state t, service_commissioning s "
+            "WHERE t.id=1 AND s.id=1 AND c.keyset_id=? AND c.unit=? "
+            "AND c.fingerprint=? AND c.material_kind='legacy-derived-v1'",
+            (self.keyset.id, self.keyset.unit, self.keyset.fingerprint),
+        ).fetchone():
+            raise RuntimeError("incomplete PostgreSQL mint state")
+
+    def _seed_mint(self, connection) -> None:
+        self._ensure_legacy_cmu(connection)
+        self._ensure_legacy_cmu_display_metadata(connection)
+        self._load_persisted_keysets(connection)
+        now = self._now()
+        connection.execute(
+            "INSERT INTO treasury_state "
+            "(id, enabled, verification_id, reason, updated_at) "
+            "VALUES (1, 0, NULL, 'verification required', ?) "
+            "ON CONFLICT(id) DO NOTHING",
+            (now,),
+        )
+        connection.execute(
+            "INSERT INTO service_commissioning "
+            "(id, state, operator_npub, request_event, attestation_event, "
+            "descriptor_event, updated_at) "
+            "VALUES (1, 'bootstrapped', NULL, NULL, NULL, NULL, ?) "
+            "ON CONFLICT(id) DO NOTHING",
+            (now,),
+        )
+        self._invalidate_stale_readiness(connection)
 
     def _bind_mint_identity(self, connection) -> None:
         expected = {
@@ -393,7 +431,7 @@ class Store:
         now = self._now()
         connection.execute(
             """
-            INSERT OR IGNORE INTO cmus(
+            INSERT INTO cmus(
                 keyset_id, unit, fingerprint, status, friendly_name,
                 friendly_unit_alias, treasurer_npub, material_kind,
                 encrypted_secret, public_keys, max_order, created_at, activated_at
@@ -401,7 +439,7 @@ class Store:
             VALUES (
                 ?, ?, ?, 'active', NULL, NULL, NULL, 'legacy-derived-v1', NULL,
                 ?, ?, ?, ?
-            )
+            ) ON CONFLICT DO NOTHING
             """,
             (
                 self.keyset.id,
@@ -431,8 +469,8 @@ class Store:
         )
 
     def _load_persisted_keysets(self, connection) -> None:
-        self.keysets = {self.keyset.id: self.keyset}
-        self.keyset_order = [self.keyset.id]
+        keysets = {self.keyset.id: self.keyset}
+        order = [self.keyset.id]
         rows = connection.execute(
             "SELECT * FROM cmus WHERE keyset_id != ? ORDER BY created_at, keyset_id",
             (self.keyset.id,),
@@ -459,12 +497,10 @@ class Store:
                 raise RuntimeError(
                     f"persisted keyset identity mismatch: {row['keyset_id']}"
                 )
-            self.keysets[keyset.id] = keyset
-            self.keyset_order.append(keyset.id)
-
-    def _refresh_keysets(self) -> None:
-        with self._connection() as connection:
-            self._load_persisted_keysets(connection)
+            keysets[keyset.id] = keyset
+            order.append(keyset.id)
+        self.keysets = keysets
+        self.keyset_order = order
 
     def _encryption_key(self) -> bytes:
         if not self.key_encryption_key:
@@ -505,14 +541,18 @@ class Store:
         unit: str,
         *,
         allow_commissioning: bool = False,
+        connection,
     ) -> Keyset:
         keyset = self._find_keyset_for_unit(unit)
         if keyset is None:
-            self._refresh_keysets()
+            self._load_persisted_keysets(connection)
             keyset = self._find_keyset_for_unit(unit)
         if keyset is None:
             raise ClearError("quote unit is not issued by this Clear mint")
-        status = self._cmu_status(keyset.id)
+        row = connection.execute(
+            "SELECT status FROM cmus WHERE keyset_id = ?", (keyset.id,)
+        ).fetchone()
+        status = row["status"] if row else None
         if status != "active" and not (
             allow_commissioning and status == "commissioning"
         ):
@@ -696,6 +736,12 @@ class Store:
 
     @contextmanager
     def _connection(self):
+        if self.postgres_url is not None:
+            from clear.postgres import session
+
+            with session(self.postgres_url, write=False) as connection:
+                yield connection
+            return
         connection = sqlite3.connect(self.database_path, timeout=30)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
@@ -713,6 +759,12 @@ class Store:
 
     @contextmanager
     def _transaction(self):
+        if self.postgres_url is not None:
+            from clear.postgres import session
+
+            with session(self.postgres_url, write=True) as connection:
+                yield connection
+            return
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             yield connection
@@ -730,13 +782,12 @@ class Store:
         *,
         allow_commissioning: bool = False,
     ) -> dict:
-        keyset = self._keyset_for_unit(
-            unit,
-            allow_commissioning=allow_commissioning,
-        )
         quote_id = str(uuid.uuid4())
         now = self._now()
-        with self._connection() as connection:
+        with self._transaction() as connection:
+            keyset = self._keyset_for_unit(
+                unit, allow_commissioning=allow_commissioning, connection=connection
+            )
             connection.execute(
                 "INSERT INTO mint_quotes VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)",
                 (quote_id, keyset.id, unit, amount, memo, now, now),
@@ -953,13 +1004,17 @@ class Store:
 
     def commissioning_status(self) -> dict:
         with self._connection() as connection:
-            state = connection.execute(
-                "SELECT * FROM treasury_state WHERE id = 1"
-            ).fetchone()
-            latest = connection.execute(
-                "SELECT * FROM commissioning_verifications "
-                "ORDER BY rowid DESC LIMIT 1"
-            ).fetchone()
+            return self._commissioning_status(connection)
+
+    def _commissioning_status(self, connection) -> dict:
+        state = connection.execute(
+            "SELECT * FROM treasury_state WHERE id = 1"
+        ).fetchone()
+        ordering = "verification_order" if self.postgres_url is not None else "rowid"
+        latest = connection.execute(
+            "SELECT * FROM commissioning_verifications "
+            f"ORDER BY {ordering} DESC LIMIT 1"
+        ).fetchone()
         verification = self._verification_response(latest)
         current = bool(
             verification
@@ -1166,8 +1221,12 @@ class Store:
             ).fetchall()
         return [row["action"] for row in rows]
 
-    def require_treasury_enabled(self) -> None:
-        status = self.commissioning_status()
+    def require_treasury_enabled(self, connection=None) -> None:
+        status = (
+            self.commissioning_status()
+            if connection is None
+            else self._commissioning_status(connection)
+        )
         if not status["treasury_enabled"]:
             raise ClearError(
                 "treasury operations are disabled; complete root verification "
@@ -1175,12 +1234,12 @@ class Store:
             )
 
     def enable_treasury(self) -> dict:
-        status = self.commissioning_status()
-        verification = status["verification"]
-        if not status["verification_current"] or verification is None:
-            raise ClearError("a current successful root verification is required")
-        now = self._now(status["treasury_updated_at"])
         with self._transaction() as connection:
+            status = self._commissioning_status(connection)
+            verification = status["verification"]
+            if not status["verification_current"] or verification is None:
+                raise ClearError("a current successful root verification is required")
+            now = self._now(status["treasury_updated_at"])
             connection.execute(
                 "UPDATE treasury_state SET enabled = 1, verification_id = ?, "
                 "reason = 'enabled by root operator', updated_at = ? WHERE id = 1",
@@ -1199,10 +1258,10 @@ class Store:
         normalized = reason.strip()
         if not normalized:
             raise ClearError("treasury disable reason must not be empty")
-        status = self.commissioning_status()
-        now = self._now(status["treasury_updated_at"])
-        verification = status["verification"]
         with self._transaction() as connection:
+            status = self._commissioning_status(connection)
+            now = self._now(status["treasury_updated_at"])
+            verification = status["verification"]
             connection.execute(
                 "UPDATE treasury_state SET enabled = 0, reason = ?, updated_at = ? "
                 "WHERE id = 1",
@@ -1445,7 +1504,7 @@ class Store:
             JOIN treasurers t ON t.npub = c.treasurer_npub
             WHERE t.status = 'active'
               AND c.status = 'active'
-              AND (? IS NULL OR c.keyset_id = ?)
+              AND (CAST(? AS TEXT) IS NULL OR c.keyset_id = ?)
             ORDER BY c.created_at, c.keyset_id
             """,
             (keyset_id, keyset_id),
@@ -1660,6 +1719,7 @@ class Store:
         encrypted_secret = self._encrypt_keyset_secret(secret)
         now = self._now()
         with self._transaction() as connection:
+            self.require_treasury_enabled(connection)
             grant = self._pending_cmu_grant(connection, grant_id)
             if not self._grant_matches_pubkey(grant["npub"], event["pubkey"]):
                 raise ClearError("treasury signature does not match grant treasurer")
@@ -1912,6 +1972,7 @@ class Store:
             raise ClearError("treasury request quote_id is missing")
         now = self._now()
         with self._transaction() as connection:
+            self.require_treasury_enabled(connection)
             if connection.execute(
                 "SELECT 1 FROM treasury_nonces WHERE nonce = ?",
                 (payload["nonce"],),

@@ -92,7 +92,8 @@ tokens, database identity, and tests. See
 - Cashu-compatible key discovery, swap, and proof-state endpoints
 - `clear` mint quotes authorized by an operator rather than a paid invoice
 - operator-authorized Mint Note redemption and proof retirement
-- atomic SQLite issuance, swap, retirement, and spent-proof accounting
+- atomic issuance, swap, retirement, and spent-proof accounting on SQLite
+  (default) or opt-in PostgreSQL for separately provisioned mints
 - privileged `clear-root` bootstrap, treasury issuance, exact export, send,
   and retirement
 - canonical keyset-bound CMUs with wallet-facing aliases
@@ -176,7 +177,7 @@ Mainstay must instead be updated from its Mainstay deployment directory. See
 the [standalone deployment guide](https://trbouma.github.io/clear/deployment/)
 for the complete operating lifecycle.
 
-The mint database and privileged root wallet are stored in the host directory
+With default SQLite storage, the mint database and privileged root wallet are stored in the host directory
 selected by `CLEAR_DATA_DIR` in the ignored `.env` file. Both services bind that
 same directory to `/app/data`. The setting is required, and Compose will not
 create a missing directory. There is no fallback to an old Docker volume.
@@ -277,7 +278,12 @@ The required acceptance gate before treasurer access is described in
 [Root Commissioning and Treasury Readiness](docs/ROOT-COMMISSIONING-AND-TREASURY-READINESS-DESIGN.md).
 The accepted implementation boundary for the first release is described in
 [First Release Scope](docs/FIRST-RELEASE-SCOPE.md).
-The current SQLite schema, CMU separation rules, and keyset storage model are
+**Keep existing mints on SQLite.** Phase 2 adds optional PostgreSQL for a
+separately provisioned new mint. Changing the backend does not transfer
+balances, spent proofs, keysets or recovery records. See the
+[PostgreSQL setup and tests](docs/CLEAR-MINT-DATA-SCHEMA.md#stage-2--opt-in-postgresql-storage).
+
+The schema, CMU separation rules, and keyset storage model are
 described in
 [Clear Mint Data Schema](docs/CLEAR-MINT-DATA-SCHEMA.md).
 The recommended production operations, backup, supply-limit, monitoring, and

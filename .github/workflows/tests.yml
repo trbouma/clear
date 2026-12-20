@@ -19,5 +19,14 @@ jobs:
         run: poetry install --with dev
       - name: Lint
         run: poetry run ruff check .
-      - name: Test
+      - name: Select PostgreSQL 17 for isolated storage tests
+        run: |
+          if [ ! -x /usr/lib/postgresql/17/bin/initdb ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-17
+          fi
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Test SQLite and PostgreSQL
+        env:
+          CLEAR_TEST_POSTGRES: "1"
         run: poetry run pytest

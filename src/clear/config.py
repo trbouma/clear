@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import ip_network
 from pathlib import Path
 
@@ -20,7 +20,7 @@ DEFAULT_ROOT_API_ALLOWED_NETWORKS = (
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    database_path: Path
+    database_path: Path | None
     master_secret: str
     operator_token: str
     currency_name: str = "Clear Mint Units"
@@ -37,7 +37,19 @@ class Settings:
     mint_service_nsec: str | None = None
     mint_service_management: str = "independent"
 
+    postgres_url: str | None = field(default=None, repr=False)
+
     def __post_init__(self) -> None:
+        if (self.database_path is None) == (self.postgres_url is None):
+            raise ValueError("choose exactly one Clear database")
+        if self.database_path and str(self.database_path).lower().startswith(
+            ("postgres:", "postgresql:")
+        ):
+            raise ValueError("use CLEAR_POSTGRES_URL for PostgreSQL")
+        if self.postgres_url is not None:
+            from clear.postgres import validate_url
+
+            validate_url(self.postgres_url)
         if len(self.master_secret) < 32:
             raise ValueError("master_secret must contain at least 32 characters")
         if len(self.operator_token) < 24:
@@ -85,10 +97,19 @@ class Settings:
             raise RuntimeError(
                 "CLEAR_MASTER_SECRET and CLEAR_OPERATOR_TOKEN must be configured"
             )
+        backend = os.getenv("CLEAR_STORAGE", "sqlite")
+        url = os.getenv("CLEAR_POSTGRES_URL") or None
+        path = os.getenv("CLEAR_DATABASE")
+        if backend == "postgresql":
+            if path or not url:
+                raise ValueError("PostgreSQL requires CLEAR_POSTGRES_URL only")
+        elif backend != "sqlite" or url:
+            raise ValueError("invalid or conflicting CLEAR_STORAGE settings")
         return cls(
-            database_path=Path(
-                os.getenv("CLEAR_DATABASE", "./data/clear.sqlite3")
-            ).expanduser(),
+            database_path=(
+                None if url else Path(path or "./data/clear.sqlite3").expanduser()
+            ),
+            postgres_url=url,
             master_secret=master_secret,
             operator_token=operator_token,
             currency_name=os.getenv("CLEAR_CURRENCY_NAME", "Clear Mint Units"),

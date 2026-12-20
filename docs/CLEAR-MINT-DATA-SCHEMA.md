@@ -2,17 +2,18 @@
 
 Status: Current implementation note
 
-This document describes the SQLite data schema used by the Clear mint, how
+This document describes the storage schema used by the Clear mint, how
 records are separated for each Clear Mint Unit (CMU), and what the mint stores
 or generates for keysets.
 
-Clear currently stores all CMUs for one mint deployment in one SQLite database.
+Clear stores all CMUs for one mint deployment in one database. SQLite is the
+default. PostgreSQL is available for separately provisioned new mints.
 Separation is logical, not one database file per CMU. Every supply-changing
 record is bound to a keyset, and each keyset defines one CMU.
 
 ```text
 one Clear deployment
-  -> one SQLite database
+  -> one SQLite or PostgreSQL database
   -> many keyset rows in cmus
   -> one CMU per keyset
   -> issuance, swap, retirement, and audit rows scoped by keyset_id
@@ -605,18 +606,17 @@ if configured, the same `CLEAR_ROOT_AUTHORITY_NPUB`, because the keyset is
 derived rather than stored as an encrypted random secret.
 
 
-## Proposed PostgreSQL migration
+## PostgreSQL migration
 
-**Phase 1 implemented.** SQLite remains the only authoritative store.
-The offline checks below are separate from the mint and its startup path.
-Stages 2–4 remain proposals. There is no PostgreSQL connection, import,
-schema change or automatic migration in this phase.
+Phases 1 and 2 are implemented. Existing deployments continue using SQLite.
+The offline checks below remain separate from startup. Import and production
+cutover are future work.
 
 ### Baseline and design choice
 
 A disposable mint at revision `44e8c8f`, schema version 5, produced the 13 application tables
 above and 11 explicit indexes. The SQLite baseline passed 287 tests and
-Ruff. Both Compose services explicitly pass the same SQLite file to
+Ruff. Both Compose services originally passed the same SQLite file to
 `clear`. The operator service runs the `all` surface, so stopping public
 traffic alone does not stop writers.
 
@@ -684,35 +684,107 @@ retries, grant replay, swaps, retirement and NUT-09 recovery. A restored
 note must be spendable once. The source must retain its original state.
 Run the focused checks with `poetry run pytest tests/test_sqlite_baseline.py`.
 
-### Stage 2 — Add opt-in PostgreSQL storage
+### Stage 2 — Opt-in PostgreSQL storage
 
-Separate connection handling, schema installation and transaction boundaries
-from Store business rules. Keep SQLite as the default. Use an explicit
-PostgreSQL setting for both services, reject conflicting CLI options and
-fail startup if the selected target is unavailable, empty or incompatible.
-Provision a fresh mint separately from importing an existing one. The
-runtime role must not create schema objects or silently seed a replacement mint.
+**Keep every existing mint on SQLite.** Changing a URL cannot transfer
+outstanding credits, issuance promises, spent-proof history or service
+identity. Never initialize an empty database with an existing mint's keys.
+Stage 3 will supply an offline importer and parity checks. There is no
+automatic migration, dual write or fallback to another backend.
 
-- Preserve SQLite integer range with PostgreSQL BIGINT for amounts, counters,
-  timestamps and audit IDs. Keep opaque text and encrypted material intact.
-  Port parameter binding, row access, conflict handling and schema inspection
-  explicitly. Test aggregate result types and nullable query parameters.
-- Preserve global uniqueness of signed outputs, spent proofs, issuance
-  request hashes and treasury nonces. Keep existing per-keyset checks.
-- Replace the implicit latest verification query on SQLite `rowid` with
-  an explicit unique ordering column populated in source row order.
-  Timestamps can tie. Preserve the audit IDs and source high-water marks,
-  and test that subsequent inserts advance both sequences.
-- Use a common transaction-scoped advisory lock for all mint writers in
-  both processes. Acquire it in a separate statement before decision reads
-  under READ COMMITTED. Include quote creation and startup mutations that
-  currently bypass `Store._transaction()`. Keep constraints as an independent
-  guard. Bound lock waits and roll back the entire operation on failure.
-  Revisit parallel writes only after measuring representative workloads.
-- Keep the PostgreSQL migration revision separate from Clear's logical
-  schema version. The commissioning fingerprint includes schema and software
-  versions. Verify readiness before and after startup and preserve normal
-  invalidation. Never force-enable treasury operations to pass a migration.
+#### Selecting storage
+
+| Selection | Required settings | Behavior |
+| --- | --- | --- |
+| SQLite (default) | Omit `CLEAR_STORAGE` or use `sqlite`. Leave `CLEAR_POSTGRES_URL` unset. | The CLI honors `--database`, then `CLEAR_DATABASE`, then `./data/clear.sqlite3`. |
+| PostgreSQL | Set `CLEAR_STORAGE=postgresql` and `CLEAR_POSTGRES_URL` with explicit user, host and database. | Omit `--database` and unset `CLEAR_DATABASE`. An unreachable, empty, incompatible or differently bound target stops startup. |
+
+Compose passes the same backend and runtime URL to `clear` and
+`clear-operator`. The image runs in `/app`, so the default file remains
+`/app/data/clear.sqlite3`. Keep the existing `CLEAR_DATA_DIR` mount for the
+root wallet even with PostgreSQL. Back up that wallet separately alongside
+the database. Compose does not provision PostgreSQL. Supply a dedicated
+private PostgreSQL 17 database reachable from both services.
+
+#### Installing a disposable or new mint
+
+1. Create an empty UTF-8 database with a dedicated installation owner and a
+   separate login for Clear. Give the runtime login CONNECT only, no role
+   memberships or administrative privileges. Revoke CREATE on schema
+   `public` from PUBLIC in this database. Use private networking and verified
+   TLS for remote connections. Keep all URLs out of logs and version control.
+2. Export `CLEAR_MIGRATION_DATABASE_URL` for the owner and
+   `CLEAR_POSTGRES_RUNTIME_ROLE` for the login name in a private provisioning
+   shell. Supply these through the process environment. Never pass the owner
+   URL to either service.
+3. Choose **one** installation mode. Both require an empty target and run
+   transactionally. The default installs [physical revision 1](../src/clear/postgres_0001.sql)
+   in schema `clear_mint` without loading a mint or requiring any signing keys.
+   This empty schema cannot serve requests.
+
+   ```bash
+   poetry run python -m clear.postgres_admin init
+   ```
+
+   For a **brand new mint only**, use an isolated working directory with
+   fresh Clear secrets, the PostgreSQL runtime settings above and the same
+   host, port and database as the owner. Run this command *instead of* plain
+   `init`. It binds the identity and creates the initial CMU with treasury
+   operations disabled. It cannot seed a previously installed schema.
+
+   ```bash
+   poetry run python -m clear.postgres_admin init --new-mint
+   ```
+
+4. Remove the migration credentials. With only the exported runtime URL,
+   verify the schema and grants using a read-only transaction.
+
+   ```bash
+   unset CLEAR_MIGRATION_DATABASE_URL CLEAR_POSTGRES_RUNTIME_ROLE
+   poetry run python -m clear.postgres_admin check
+   ```
+
+   This check covers physical storage only. Startup additionally checks
+   logical schema v5, keyset, unit, service identity and singleton rows,
+   loads encrypted CMUs and invalidates stale readiness. Use the usual root
+   verification and treasury enablement process for a new mint.
+
+#### Transaction and recovery behavior
+
+The public and operator processes share the Store rules and psycopg
+transaction adapter. Every PostgreSQL writer acquires the same
+transaction-scoped advisory lock in a separate statement before accounting
+reads under READ COMMITTED. Read paths use repeatable, read-only snapshots.
+Lock waits are limited to five seconds and statements to 30 seconds. Driver
+errors return a generic HTTP 503 during requests. Check quote state, proof
+state or restore results after a lost response before attempting another
+operation. Clear does not automatically replay an ambiguous commit.
+
+Amounts, counters and timestamps use BIGINT. Unique constraints protect
+blinded outputs, spent proofs, issuance hashes and treasury nonces.
+Generated audit IDs and verification order preserve insertion order even
+when timestamps tie. A future importer must copy the original audit IDs,
+map SQLite row order to verification order and advance both sequences
+beyond the source high-water marks. The physical revision and catalog
+signature are independent of the logical commissioning fingerprint.
+
+#### Isolated regression tests
+
+Run as a non-root user with PostgreSQL 17 `initdb` and `pg_ctl` on PATH.
+The opt-in suite creates and removes a temporary cluster in a private
+directory, disables TCP and uses synthetic identities and separate roles.
+It accepts no external test database URL. Run from a clean checkout without
+deployment secrets. The standard test command needs no PostgreSQL server.
+
+```bash
+poetry run pytest
+CLEAR_TEST_POSTGRES=1 poetry run pytest
+```
+
+Coverage includes provisioning, permissions, schema drift, concurrent
+issuance and swaps, failed-transaction rollback, restoration, CMU discovery,
+commissioning and restart behavior. This does not establish parity for an
+imported production ledger.
 
 ### Stage 3 — Prove parity and recovery offline
 

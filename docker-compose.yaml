@@ -13,8 +13,6 @@ services:
       - 0.0.0.0
       - --port
       - "3339"
-      - --database
-      - /app/data/clear.sqlite3
       - --mint-url
       - "${CLEAR_MINT_URL:-http://127.0.0.1:3339}"
       - --surface
@@ -26,7 +24,9 @@ services:
       CLEAR_OPERATOR_TOKEN: "${CLEAR_OPERATOR_TOKEN:?Generate CLEAR_OPERATOR_TOKEN before starting}"
       CLEAR_MINT_SERVICE_NSEC: "${CLEAR_MINT_SERVICE_NSEC:-}"
       CLEAR_MINT_SERVICE_MANAGEMENT: "${CLEAR_MINT_SERVICE_MANAGEMENT:-independent}"
-      CLEAR_DATABASE: /app/data/clear.sqlite3
+      # SQLite uses ./data/clear.sqlite3 under WORKDIR /app on the existing mount.
+      CLEAR_STORAGE: "${CLEAR_STORAGE:-sqlite}"
+      CLEAR_POSTGRES_URL: "${CLEAR_POSTGRES_URL:-}"
       CLEAR_MINT_URL: "${CLEAR_MINT_URL:-http://127.0.0.1:3339}"
       CLEAR_CURRENCY_NAME: "${CLEAR_CURRENCY_NAME:-Clear Lab Credit Program}"
       CLEAR_CURRENCY_ALIAS: "${CLEAR_CURRENCY_ALIAS:-Clear Lab Credits}"
@@ -65,8 +65,6 @@ services:
       - 0.0.0.0
       - --port
       - "3340"
-      - --database
-      - /app/data/clear.sqlite3
       - --mint-url
       - "${CLEAR_MINT_URL:-http://127.0.0.1:3339}"
       - --surface
@@ -78,7 +76,9 @@ services:
       CLEAR_OPERATOR_TOKEN: "${CLEAR_OPERATOR_TOKEN:?Generate CLEAR_OPERATOR_TOKEN before starting}"
       CLEAR_MINT_SERVICE_NSEC: "${CLEAR_MINT_SERVICE_NSEC:-}"
       CLEAR_MINT_SERVICE_MANAGEMENT: "${CLEAR_MINT_SERVICE_MANAGEMENT:-independent}"
-      CLEAR_DATABASE: /app/data/clear.sqlite3
+      # SQLite uses ./data/clear.sqlite3 under WORKDIR /app on the existing mount.
+      CLEAR_STORAGE: "${CLEAR_STORAGE:-sqlite}"
+      CLEAR_POSTGRES_URL: "${CLEAR_POSTGRES_URL:-}"
       CLEAR_MINT_URL: "${CLEAR_MINT_URL:-http://127.0.0.1:3339}"
       CLEAR_CURRENCY_NAME: "${CLEAR_CURRENCY_NAME:-Clear Lab Credit Program}"
       CLEAR_CURRENCY_ALIAS: "${CLEAR_CURRENCY_ALIAS:-Clear Lab Credits}"

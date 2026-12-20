@@ -21,7 +21,9 @@ protocol experiment, not a production mint.
 - [NUT-09 recovery of issuance and swap signatures](api.md#restoring-a-lost-response);
 - proof signature validation and spent-state checks;
 - protected proof retirement;
-- SQLite supply and audit accounting;
+- supply and audit accounting with SQLite by default and optional PostgreSQL
+  for new mints. Existing mints should stay on SQLite until offline import
+  and recovery have been verified;
 - Docker deployment with separate public and privileged API URLs;
 - wallet-facing currency and unit aliases;
 - privileged `clear-root` bootstrap, issuance, treasury wallet, exact export,
@@ -34,7 +36,7 @@ protocol experiment, not a production mint.
   kind `7381` append-only Clear history; and
 - FastAPI, Poetry CLI, tests, and documentation.
 
-The current SQLite schema, CMU separation rules, and keyset storage model are
+The storage options, CMU separation rules, and keyset storage model are
 documented in the
 [Clear Mint Data Schema](https://github.com/trbouma/clear/blob/main/docs/CLEAR-MINT-DATA-SCHEMA.md).
 
