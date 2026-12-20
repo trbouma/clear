@@ -13,6 +13,14 @@ They are written for leaders, operators, policy makers, and partners who need
 to understand what Clear is trying to make possible before going deep into
 deployment details or protocol mechanics.
 
+## Shared Minting for Independent Treasuries
+
+What can a digital mint learn from Canada's first shared ATMs? Follow 15
+school credits from a family to a print shop and back to the issuer to see
+how independent treasuries can share a mint.
+
+[Read the policy brief](shared-minting.md){ .md-button .md-button--primary }
+
 ## Community First, Circulating Credits
 
 Communities can choose portable service entitlements without automatically

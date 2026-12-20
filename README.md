@@ -33,15 +33,14 @@ what the instrument means. Clear does not decide whether something is a share,
 a security, a voucher, or a service credit, and it does not provide the legal,
 governance, disclosure, or compliance rules that such instruments may require.
 
-Clear can support multiple treasurers on one mint deployment by giving each
-authorized treasurer their own CMU. This lets a mint operator serve many
-communities, programs, venues, or working groups from shared mint
-infrastructure while keeping each community's unit, policy, ledger, and
-treasurer authority separate. In the first release, that separation is
-deliberately simple: one active treasurer `npub` maps to one CMU, and the
-treasurer's `nsec` never enters the mint. This creates a practical new pattern
-for community-issued value: one operator can provide reliable mint operations,
-while many communities retain their own issuance authority.
+One Clear deployment can serve multiple independent treasuries. Each
+treasurer-managed CMU has one active treasurer, identified by an `npub`.
+A treasurer may manage more than one CMU. The treasurer's `nsec` never
+enters the mint. Each unit retains its own identity, policy and supply
+accounting on the shared service.
+
+[Clear — Shared Minting Infrastructure for Independent Treasuries](docs/SHARED-MINTING-INFRASTRUCTURE-FOR-INDEPENDENT-TREASURIES.md)
+traces this idea back to Interac's early shared cash dispensing model.
 
 The root operator authority and the currency or treasury authority are
 separate roles. The root operator authority can bootstrap and operate the mint

@@ -49,6 +49,14 @@ or retired.
 
 [Compare Bitcoin, Ethereum tokens, and Cashu](policy-briefs/where-is-the-holding.md){ .md-button }
 
+## Shared minting for independent treasuries
+
+Interac made it possible to use another bank's ATM. Could a school foundation
+and a computing centre use the same digital mint? Clear lets them share the
+service while each decides what its own credits mean and how to honour them.
+
+[Coming full circle from shared cash dispensing](policy-briefs/shared-minting.md){ .md-button }
+
 ## Cashu, decoupled
 
 Clear is built on Cashu. It preserves Cashu's blind signatures, keysets,
