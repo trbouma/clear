@@ -179,6 +179,7 @@ redemption, and retirement. Even when one person fills several roles, each role
 uses a distinct key and leaves different evidence.
 
 [See how Clear is governed](governance.md){ .md-button }
+[Who can use the mint, and who can run it?](service-and-management.md){ .md-button }
 
 ## A focused Mainstay family product
 

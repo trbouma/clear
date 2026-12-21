@@ -5,11 +5,10 @@ description: Initial Cashu and operator endpoints exposed by Clear.
 
 # API
 
-!!! note "Initial API"
-    These are the endpoints in the current prototype. The operator boundary is
-    temporary. Signed treasurer instructions and locally installed,
-    root-signed policy events will replace it as the governance implementation
-    develops.
+!!! note "Two interfaces"
+    The public service includes wallet operations and signed treasurer
+    requests. Operator routes are available through the private service
+    in the standard deployment. [How access works](service-and-management.md)
 
 ## Public service
 
@@ -27,6 +26,11 @@ description: Initial Cashu and operator endpoints exposed by Clear.
 | `POST` | `/v1/swap` | Atomically exchange proofs for new blind signatures |
 | `POST` | `/v1/restore` | Recover previously committed blind signatures (NUT-09) |
 | `POST` | `/v1/checkstate` | Check whether proof secrets are unspent or spent |
+
+The same listener accepts signed treasurer requests under `/v1/treasury/*`.
+For example, `POST /v1/treasury/quotes/{quote_id}/authorize` requires a
+valid signed instruction, authority for the unit and enabled treasury
+operations. See [treasurer onboarding](treasurer-onboarding.md).
 
 ## Restoring a lost response
 
@@ -55,10 +59,11 @@ attempting any further payment.
 
 ## Prototype operator boundary
 
-These endpoints require both a loopback client connection and
-`Authorization: Bearer <CLEAR_OPERATOR_TOKEN>`. A valid token presented over a
-non-loopback connection is rejected. Run `clear-root` inside the mint container
-or another trusted local mint environment.
+The public listener omits `/v1/operator/*` entirely. By default the private
+listener requires a loopback client and `Authorization: Bearer <CLEAR_OPERATOR_TOKEN>`
+for these routes. Run `clear-root` in the `clear-operator` container.
+The [technical note](https://github.com/trbouma/clear/blob/main/docs/PUBLIC-SERVICE-AND-PRIVILEGED-MANAGEMENT-PLANES.md)
+describes the optional network allowlist and its limits.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

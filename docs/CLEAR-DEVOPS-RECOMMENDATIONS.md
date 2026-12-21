@@ -105,7 +105,7 @@ Clear already provides a useful base:
 - input, output, and state-check arrays are bounded;
 - quotes and proofs are bound to an exact keyset and CMU;
 - supply is reported per keyset as issued, retired, and outstanding;
-- privileged operator endpoints require a bearer token and loopback access;
+- privileged operator endpoints require a bearer token and, by default, loopback access;
 - signed treasurer actions have expiry and replay protection;
 - treasury operations start disabled and require verification plus explicit
   enablement;
@@ -407,6 +407,10 @@ deployments should consider an HSM or remote signer that:
 - fails closed when reconciliation or authorization is stale.
 
 ### High availability
+
+Review [public service and privileged management](PUBLIC-SERVICE-AND-PRIVILEGED-MANAGEMENT-PLANES.md)
+before adding replicas. Keep the operator listener out of the public pool
+and review which credentials and mounts each process receives.
 
 Do not create availability by running two writable Clear instances with the
 same keyset and independent databases. That permits split-brain issuance and

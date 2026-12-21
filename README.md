@@ -152,6 +152,10 @@ registered on the service a reverse proxy should target. The internal
 `clear-operator` service on port `3340` is for privileged `clear-root` work and
 is not published to the host.
 
+See [Public service and privileged management](docs/PUBLIC-SERVICE-AND-PRIVILEGED-MANAGEMENT-PLANES.md)
+for route restrictions, host responsibilities and shared credential risks,
+or read the [visitor overview](website/service-and-management.md).
+
 Inside Docker, `clear-root` connects directly to
 `CLEAR_ROOT_API_URL=http://127.0.0.1:3340`. The command rejects non-loopback
 API URLs. The mint separately advertises

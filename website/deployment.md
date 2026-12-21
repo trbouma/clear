@@ -32,12 +32,16 @@ Clear binds to `127.0.0.1` by default. For remote access, select the required
 LAN, VPN, or reverse-proxy interface explicitly and protect that path with
 appropriate network policy and HTTPS.
 
+Forward public traffic only to the `clear` service on port `3339`. Keep
+`clear-operator` on port `3340` private. Run `clear-root` inside that
+operator container. [How the two interfaces work](service-and-management.md)
+
 ## Verify
 
 ```bash
 docker compose ps
 curl --fail http://127.0.0.1:3339/health
-docker compose exec clear clear-root info
+docker compose exec clear-operator clear-root info
 ```
 
 A healthy process is not the same as a commissioned service or enabled
