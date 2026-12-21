@@ -137,6 +137,8 @@ Wallets hold Mint Notes and transfer them directly. Recipients swap received
 notes for fresh proofs at the mint, which enforces pending and spent state to
 prevent reuse.
 
+[Who can spend a copy of your change?](token-refresh.md)
+
 </article>
 
 <article class="clear-card" markdown>

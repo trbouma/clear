@@ -91,6 +91,10 @@ describes a proposed shared PostgreSQL deployment, its safety requirements
 and the tests needed before a pilot. See also the
 [visitor overview](website/mint-clustering.md).
 
+[Mint-Assisted Token Refresh](docs/MINT-ASSISTED-TOKEN-REFRESH.md)
+explores how a small client could exchange a bearer token directly at the
+mint and what it gives up in privacy. See the [visitor overview](website/token-refresh.md).
+
 ## Current milestone
 
 - Cashu-compatible key discovery, swap, and proof-state endpoints
