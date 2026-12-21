@@ -71,6 +71,14 @@ tested flow used **Food Share Credits** displayed in **shares**.
 
 [Read the complete milestone](https://github.com/trbouma/clear/blob/main/docs/TREASURER-AUTHORIZED-CMU-MILESTONE-2026-09-03.md){ .md-button .md-button--primary }
 
+## Service identity and operator attestation · 21 December 2026
+
+Clear Brazil’s operator signed a public statement from a separate computer.
+Anyone can verify the signed exchange locally with `clear-attest`.
+The mint’s existing credits and treasury permissions stayed intact.
+
+[See how Clear Brazil identifies its operator](service-identity.md)
+
 ## Next
 
 The first release is intentionally limited to one operator running one

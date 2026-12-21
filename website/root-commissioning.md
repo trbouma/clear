@@ -5,6 +5,10 @@ description: How clear-root proves a mint is operational before treasurers are e
 
 # Commissioning a Mint
 
+This page covers operational readiness. To see who has signed a statement
+taking responsibility for running the service, see
+[Who operates this mint?](service-identity.md).
+
 Clear does not treat a healthy process as proof that a mint is ready for
 treasurers. Before routine authority is delegated, the root must exercise the
 mint's cryptographic, storage, wallet, and accounting paths and explicitly

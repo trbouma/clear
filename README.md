@@ -228,16 +228,34 @@ identity once. The reported state is `bootstrapped` until a recognized operator
 commissions the service identity. This operator relationship is separate from
 the bootstrap/root-operator authority used for the mint's CMUs and keysets.
 
-The service-side commissioning primitives are:
+For an independent mint, follow the [Clear Brazil milestone and signing guide](docs/SERVICE-IDENTITY-AND-OPERATOR-ATTESTATION-MILESTONE-2026-12-21.md).
+Create a request on the mint host using the intended operator’s public key.
 
 ```bash
-docker compose exec clear-operator clear-root service request npub1operator...
+docker compose exec -T clear-operator clear-root service request "$OPERATOR_NPUB" > request.json
+```
+
+On the trusted operator computer, run `poetry install` and copy over the
+request. Set `SERVICE_NPUB` from a trusted installation record. Review the
+identities before entering the operator key at the hidden prompt.
+
+```bash
+poetry run clear-attest review request.json --service-npub "$SERVICE_NPUB"
+poetry run clear-attest sign request.json --service-npub "$SERVICE_NPUB" --output attestation.json
+```
+
+Return only the public attestation to the mint host.
+
+```bash
 docker compose exec -T clear-operator clear-root service commission < attestation.json
 docker compose exec clear-operator clear-root service show
 docker compose exec clear-operator clear-root service verify
-docker compose exec clear-operator clear-root service publish \
-  --relay ws://spurline:8080
 ```
+
+Check a saved public response offline with
+`poetry run clear-attest verify evidence.json --service-npub "$SERVICE_NPUB"`.
+Optional relay publication is a separate step with
+`clear-root service publish --relay ws://spurline:8080`.
 
 The request is signed by the Clear service key. The attestation must be signed
 by the exact requested operator and identify the same service and role. Clear

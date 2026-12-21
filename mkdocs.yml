@@ -68,6 +68,7 @@ nav:
       - Standalone Deployment: deployment.md
       - Public Service and Privileged Management: service-and-management.md
       - Mint Clustering and High Availability: mint-clustering.md
+      - Who Operates This Mint?: service-identity.md
       - Commissioning a Mint: root-commissioning.md
       - Onboarding a Treasurer: treasurer-onboarding.md
       - API: api.md

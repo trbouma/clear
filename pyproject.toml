@@ -13,6 +13,7 @@ keywords = ["cashu", "ecash", "mint-units", "local-first", "safebox"]
 [tool.poetry.scripts]
 clear = "clear.cli:main"
 clear-root = "clear.root_cli:main"
+clear-attest = "clear.attest_cli:main"
 clear-treasury = "clear.treasury_cli:main"
 
 [tool.poetry.dependencies]
