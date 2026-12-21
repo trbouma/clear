@@ -86,6 +86,11 @@ running service exposes canonical `cmu-<keyset-id>` units across its API,
 tokens, database identity, and tests. See
 [Mint Notes Vocabulary](docs/MINT-NOTES-VOCABULARY.md).
 
+[Clear Mint Clustering and High Availability](docs/CLEAR-MINT-CLUSTERING-AND-HIGH-AVAILABILITY.md)
+describes a proposed shared PostgreSQL deployment, its safety requirements
+and the tests needed before a pilot. See also the
+[visitor overview](website/mint-clustering.md).
+
 ## Current milestone
 
 - Cashu-compatible key discovery, swap, and proof-state endpoints

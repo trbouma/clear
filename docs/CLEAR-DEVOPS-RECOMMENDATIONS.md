@@ -413,8 +413,11 @@ same keyset and independent databases. That permits split-brain issuance and
 double spending. A mint cluster requires one synchronous authoritative spent
 state, coordinated issuance, fencing, and tested partition behavior.
 
-Until that design exists, prefer rapid restore of one authoritative instance
-over unsafe active-active operation.
+[Clear Mint Clustering and High Availability](CLEAR-MINT-CLUSTERING-AND-HIGH-AVAILABILITY.md)
+proposes several public application instances sharing a single PostgreSQL
+writer. Until failover and recovery have been demonstrated, plan for
+controlled recovery of one authoritative mint and verify its ledger
+before accepting new transactions.
 
 ## Operational Runbook Baseline
 

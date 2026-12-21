@@ -111,13 +111,20 @@ Cross-currency exchange is intentionally deferred.
 
 ## After the first release
 
-- define signed mint-cluster membership selected under treasury policy and
-  approved by participating mint operators;
-- support several mint instances for one CMU only after introducing strongly
-  consistent issuance, authorization, and spent-proof state;
-- design an authenticated mint-to-mint nullifier reservation, commit, and
-  catch-up protocol; and
-- design partition handling and cluster recovery without weakening the live
+[Mint clustering and high availability](mint-clustering.md) describes
+a first proposal for several public servers using one PostgreSQL ledger.
+Shared-database tests cover competing spends and issuance retries.
+Production failover and distributed coordination remain future work.
+
+### Future coordination between independent operators
+
+- Define signed mint-cluster membership selected under treasury policy and
+  approved by participating mint operators.
+- Support several mint instances for one CMU only after introducing strongly
+  consistent issuance, authorization, and spent-proof state.
+- Design an authenticated mint-to-mint nullifier reservation, commit, and
+  catch-up protocol.
+- Design partition handling and cluster recovery without weakening the live
   double-spend boundary.
 
 See the

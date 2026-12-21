@@ -52,6 +52,11 @@ gate until verification succeeds again.
 
 ## Next release: mint clusters
 
+The [high availability proposal](mint-clustering.md) starts with a
+single operator running multiple public servers against one authoritative
+PostgreSQL ledger. A separate question is how independently operated
+members could coordinate across different ledgers.
+
 A later release may allow several mint instances to serve the same CMU as a
 mint cluster. That requires signed membership, synchronous nullifier
 reservation, issuance coordination, partition handling, and state catch-up.

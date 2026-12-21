@@ -169,6 +169,7 @@ CMU. Any migration must be explicit and must not make unrelated organizational
 promises appear to be one balance.
 
 [Understand Mint Notes and CMU](mint-notes.md){ .md-button .md-button--primary }
+[How several servers could share one mint](mint-clustering.md){ .md-button }
 
 ## Authority stays understandable
 
