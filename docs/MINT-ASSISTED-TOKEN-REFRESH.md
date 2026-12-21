@@ -1,6 +1,6 @@
 # Mint-Assisted Token Refresh
 
-**Design proposal · 21 December 2026 · No new endpoint is available**
+**Experimental implementation · 21 December 2026 · Disabled by default**
 
 [Visitor overview](../website/token-refresh.md) · [Clear402 brief 006](https://github.com/trbouma/clear402/blob/main/docs/006-walletless-funded-agents.md)
 
@@ -21,7 +21,7 @@ Checking proof state alone leaves the copies spendable.
 | Approach | Where the new bearer secrets are created | What the agent needs |
 | --- | --- | --- |
 | Reuse change directly | The payment service created the change and may retain it. | Secure token storage and purchase recovery. |
-| Mint-assisted refresh (proposed) | The mint constructs the complete replacement and can copy it or link it to the input. | A trusted mint connection and a protected recovery record. |
+| Mint-assisted refresh (opt-in) | The mint constructs the complete replacement and can copy it or link it to the input. | A trusted mint connection and a protected recovery record. |
 | Local refresh helper (proposed packaging) | Client code creates the secrets and unblinds signatures locally. | Cashu operations and durable swap recovery, without an Acorn identity or relay. |
 | Wallet swap (available) | The holder’s wallet performs the same local blinding and unblinding. | A compatible wallet that manages proofs, balances and recovery. |
 
@@ -36,10 +36,9 @@ unblinding. A small local helper could reuse those operations with durable
 recovery. Prefer this path when a client can run a Cashu library. Offer
 mint assistance only by explicit choice, with no silent fallback.
 
-## Proposed mint contract
+## Mint contract
 
-An opt-in Clear extension, provisionally `POST /v1/token/refresh`, would
-accept one ordinary bearer `cashuB` token in a private HTTPS request body
+The opt-in Clear extension `POST /v1/token/refresh` accepts one ordinary bearer `cashuB` token in a private HTTPS request body
 and an independent, secret `Idempotency-Key`. The caller pins the trusted
 mint origin, canonical CMU and full keyset independently of the token.
 Never follow redirects or contact a URL supplied by the token.
@@ -52,9 +51,9 @@ Never follow redirects or contact a URL supplied by the token.
    version to zero fees. Return a fresh `cashuB` token with the mint,
    canonical unit, full keyset ID and amount for client checks.
 3. Commit the input spend, output signatures, swap audit and encrypted
-   recovery result in **one database transaction**. The existing store
-   swap owns its transaction. Saving a result after that call would leave
-   a crash window and requires a different transaction boundary.
+   recovery result in **one database transaction**. Both routes use the same
+   internal swap commit function. Refresh owns the surrounding transaction
+   so that failure to save the result also rolls back the spend.
 
 Nine credits in means nine credits out in the same CMU. Issued, retired
 and outstanding totals stay unchanged. The operation grants no treasury
@@ -82,16 +81,62 @@ fails, stop and reconcile. Clear’s `/v1/restore` returns blinded signatures
 for known outputs. A token-only caller lacks the client secrets needed to
 turn those signatures into spendable notes.
 
-## Conditions for a pilot
+## Client protocol
 
-- Define a recovery window, key protection, deletion and backup policy.
-  Losing the secret or exceeding the window can mean permanent loss.
-  Encryption at rest cannot prevent a dishonest mint from keeping a copy.
-- Exclude tokens and retry secrets from logs, traces, caches and analytics.
-  Require TLS, no-store responses, rate limits and bounded storage.
-- Test on disposable balances. Race refresh against ordinary spending,
-  interrupt before and after commit, restart and retry across instances.
-  Verify one swap, one recoverable result, unchanged supply, rejection of
-  spent copies and no disclosure to a caller with only the old token.
-- Verify malformed, foreign and mixed inputs leave all proofs untouched.
-  Confirm existing wallet swaps work with the extension disabled.
+Check `GET /v1/info` for `clear_token_refresh.mode` equal to `on`. Absence
+means unavailable. The field is a Clear extension outside the Cashu NUTs.
+Use a server-side client. Send JSON with one field, `{"token":"cashuB…"}`,
+and a fresh `Idempotency-Key` generated with `secrets.token_hex(32)`
+(64 lowercase hex characters). Keep both out of logs, prompts, URLs,
+traces and analytics. Never reuse a purchase key or derive it from a token.
+
+The response contains `mint`, `unit`, `keyset_id`, `amount` and `token`.
+Decode the new token locally and compare its **own** mint, unit, keyset
+and total against the original expectations. Keep the returned value
+private. The mint creates one fresh proof per input denomination and
+drops the old memo. It accepts 1–128 ordinary proofs, secrets up to 512
+characters and at most 65,536 bytes of JSON. Witnesses and structured
+spending conditions are unsupported. The mint never fetches token URLs.
+
+| HTTP result | Client action |
+| --- | --- |
+| 200 | Validate and save the replacement once. A retry can return an already used replacement. |
+| 400, 413, 415 | Check the request and the state of the original proofs. A rejected input can already be spent. |
+| 409 | Stop and reconcile a conflicting key or unavailable receipt during drain. |
+| 429 | Wait and retry the identical operation. Recovery takes priority over new exchanges. |
+| 503, disconnect or uncertain outcome | Keep the pending record. Retry with the identical token and private key before expiry. |
+
+## Operator rollout and recovery
+
+1. Leave `CLEAR_TOKEN_REFRESH=off` for ordinary deployments. The route,
+   discovery field and receipt initialization are absent. No changes to
+   existing wallets or treasury authorization are needed.
+2. Back up the complete mint. On PostgreSQL, after core installation and
+   any import comparison, run `poetry run python -m clear.postgres_admin install-refresh`
+   once with the dedicated schema owner's `CLEAR_MIGRATION_DATABASE_URL`
+   and the existing `CLEAR_POSTGRES_RUNTIME_ROLE`. Keep owner credentials
+   outside both services. The installer creates a separate schema in
+   the **same database**. SQLite creates the optional table on enablement.
+3. Use HTTPS, disable proxy body and credential logging, and rate-limit
+   requests at the edge. Set `CLEAR_TOKEN_REFRESH=on` on the public service
+   and restart it. The setting covers **all active CMUs**. Check discovery
+   and test with disposable notes first. A process handles up to four
+   concurrent refresh operations. The database admits up to 60 new swaps
+   per minute and 10,000 active receipts across the mint.
+4. Keep receipts and spent proofs together in backups. Clear derives
+   separate HMAC values for lookup, token binding and the AES-GCM key
+   from the client retry secret. The client must protect that secret
+   independently. Database encryption cannot prevent a dishonest mint
+   from copying the response. The mint cannot recover a lost retry key.
+5. Receipts are available for 24 hours from commit. Expiry leaves the
+   replacement spendable but ends recovery. Expired rows are pruned on
+   enabled startup and new operations. Backups can retain encrypted copies
+   longer. To turn off safely, put **all** instances in `drain` mode,
+   leave recovery available for at least 24 hours after the last commit,
+   restart in drain mode to prune, then switch to `off`. Keep clocks in sync.
+   Never restore a stale ledger over a live mint.
+
+The regression suite covers competing spends, replay after restart,
+failure during receipt insertion, independent CMUs, ordinary wallet
+spending, SQLite snapshots and PostgreSQL dump/restore. Run it using
+`CLEAR_TEST_POSTGRES=1 poetry run pytest` with local PostgreSQL 17 tools.

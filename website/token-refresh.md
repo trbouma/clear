@@ -38,10 +38,16 @@ service to return change in the first place.
 ## What works today?
 
 Compatible wallets can already exchange Mint Notes through Clear.
-**Mint-assisted refresh is a proposal.** It would let a simple program
-send one token and receive another without running wallet software.
-The program would still need to protect the token and keep a private
-recovery secret in case the connection drops during the exchange.
+Clear also offers **experimental mint-assisted refresh**. Each mint
+operator decides whether to enable it. It is off by default.
 
-[Read the design proposal](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-REFRESH.md)
+A simple program can send one token and get another without running a
+wallet. Before sending, it must save the original token and a separate
+private recovery secret. If the connection drops, the program has 24
+hours to retrieve the same replacement. That deadline applies only to
+recovery. It does not shorten the life of the credits.
+
+[How to use the refresh API](api.md#mint-assisted-token-refresh)
+
+[Read the design and operating guide](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-REFRESH.md)
 · [Explore walletless funded agents](https://trbouma.github.io/clear402/milestone-006/)

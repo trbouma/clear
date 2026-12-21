@@ -92,8 +92,8 @@ and the tests needed before a pilot. See also the
 [visitor overview](website/mint-clustering.md).
 
 [Mint-Assisted Token Refresh](docs/MINT-ASSISTED-TOKEN-REFRESH.md)
-explores how a small client could exchange a bearer token directly at the
-mint and what it gives up in privacy. See the [visitor overview](website/token-refresh.md).
+lets a small client exchange a bearer token directly at the mint.
+This optional extension is disabled by default. See the [visitor overview](website/token-refresh.md).
 
 ## Current milestone
 

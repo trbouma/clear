@@ -185,6 +185,12 @@ def transfer(path: Path, url: str, *, database: str, write: bool):
         if raw.info.dbname != database:
             raise MigrationError("unexpected target database")
         with validated_snapshot(path) as (db, tables, report):
+            if "refresh_receipts" in tables:
+                if report["rows"]["refresh_receipts"]:
+                    raise MigrationError("drain refresh receipts before transfer")
+                # Only the empty optional extension is omitted. Install it on
+                # PostgreSQL after the core ledger comparison succeeds.
+                tables.pop("refresh_receipts")
             _target(raw, tables, write)
             sequences = _sequences(db)
             if write:

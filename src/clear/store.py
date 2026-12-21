@@ -890,21 +890,26 @@ class Store:
         input_keyset = self._single_input_keyset(inputs)
         self._validate_outputs(outputs, input_keyset)
         verified = self._verify_inputs(inputs, input_keyset)
-        input_amount = sum(proof.amount for proof, _ in verified)
-        output_amount = sum(output.amount for output in outputs)
-        if input_amount != output_amount:
-            raise ClearError("input and output amounts must be equal")
+        amount = self._swap_amount(verified, outputs)
         with self._transaction() as connection:
-            self._ensure_unspent(connection, verified)
-            self._spend(connection, verified, "swap", input_keyset.id)
-            signatures = self._sign_outputs(
-                connection,
-                outputs,
-                input_keyset,
-                operation="swap",
+            return self._commit_swap(
+                connection, verified, outputs, input_keyset, amount
             )
-            self._audit(connection, "swap", input_amount, None, input_keyset.id)
-            return signatures
+
+    @staticmethod
+    def _swap_amount(verified, outputs):
+        amount = sum(proof.amount for proof, _ in verified)
+        if amount != sum(output.amount for output in outputs):
+            raise ClearError("input and output amounts must be equal")
+        return amount
+
+    def _commit_swap(self, connection, verified, outputs, keyset, amount):
+        """Spend and sign inside the caller's transaction, including any receipt."""
+        self._ensure_unspent(connection, verified)
+        self._spend(connection, verified, "swap", keyset.id)
+        signatures = self._sign_outputs(connection, outputs, keyset, operation="swap")
+        self._audit(connection, "swap", amount, None, keyset.id)
+        return signatures
 
     def retire(self, inputs: list[Proof], memo: str | None) -> dict:
         keyset = self._single_input_keyset(inputs)

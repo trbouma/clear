@@ -45,8 +45,14 @@ def _check_schema(db):
         reference.executescript(
             Path(__file__).with_name("sqlite_v5.sql").read_text(encoding="utf-8")
         )
+        actual = _schema(db)
+        if ("table", "refresh_receipts") in actual:
+            from clear.refresh_schema import SQLITE_INDEX, SQLITE_TABLE
+
+            reference.execute(SQLITE_TABLE)
+            reference.execute(SQLITE_INDEX)
         expected = _schema(reference)
-        if _schema(db) != expected:
+        if actual != expected:
             raise BaselineError("schema differs from the Clear v5 manifest")
         tables = {
             name: reference.execute(f'PRAGMA table_info("{name}")').fetchall()

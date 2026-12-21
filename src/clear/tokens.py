@@ -132,6 +132,7 @@ def decode_token_v4(
     token: str,
     *,
     resolve_keyset: KeysetResolver | None = None,
+    max_proofs: int | None = None,
 ) -> dict[str, Any]:
     """Decode into the same proof envelope as V3, without verifying signatures.
 
@@ -177,6 +178,8 @@ def decode_token_v4(
                 keyset = full_id
             if not isinstance(group["p"], list) or not group["p"]:
                 raise ValueError("keyset group must include proofs")
+            if max_proofs is not None and len(proofs) + len(group["p"]) > max_proofs:
+                raise ValueError("too many proofs")
             for item in group["p"]:
                 proof = {
                     "id": keyset,

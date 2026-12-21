@@ -24,6 +24,7 @@ description: Initial Cashu and operator endpoints exposed by Clear.
 | `GET` | `/v1/mint/quote/clear/{id}` | Read quote authorization and issuance totals |
 | `POST` | `/v1/mint/clear` | Exchange an authorized quote for blind signatures |
 | `POST` | `/v1/swap` | Atomically exchange proofs for new blind signatures |
+| `POST` | `/v1/token/refresh` | Optional same-value exchange of one bearer token |
 | `POST` | `/v1/restore` | Recover previously committed blind signatures (NUT-09) |
 | `POST` | `/v1/checkstate` | Check whether proof secrets are unspent or spent |
 
@@ -31,6 +32,24 @@ The same listener accepts signed treasurer requests under `/v1/treasury/*`.
 For example, `POST /v1/treasury/quotes/{quote_id}/authorize` requires a
 valid signed instruction, authority for the unit and enabled treasury
 operations. See [treasurer onboarding](treasurer-onboarding.md).
+
+## Mint-Assisted Token Refresh
+
+This optional [higher-trust exchange](token-refresh.md) is off by default.
+Check `clear_token_refresh.mode` in `GET /v1/info` before sending funds.
+Only `on` accepts new exchanges. In `drain`, clients can recover prior results.
+
+Save the original token and a fresh private `Idempotency-Key` (32 random
+bytes encoded as 64 lowercase hexadecimal characters) before sending.
+Post `{"token":"cashuB…"}` as JSON to `/v1/token/refresh` at the trusted
+HTTPS mint. Never follow redirects. Send at most 128 ordinary proofs
+from one active CMU in a request of up to 65,536 bytes.
+
+Check the returned `mint`, `unit`, `keyset_id`, `amount` and decoded
+`token` against the expected mint and original value. Replace the token
+atomically. On timeout, repeat the identical request with the same key
+within 24 hours. Never spend a pending token elsewhere. Keep tokens and
+keys out of logs. [Read the full contract and deployment instructions](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-REFRESH.md).
 
 ## Restoring a lost response
 

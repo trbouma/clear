@@ -89,10 +89,38 @@ def install(url, runtime_role, *, fresh=None):
             )
 
 
+def install_refresh(url, runtime_role):
+    """Add only the optional receipt schema to a provisioned Clear ledger."""
+    from clear.postgres import check_revision
+    from clear.refresh_schema import COLUMNS
+
+    with session(url, write=True) as connection:
+        raw = connection.raw
+        check_revision(raw)
+        if not raw.execute("""
+            SELECT 1 FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner
+            WHERE n.nspname='clear_mint' AND r.rolname=current_user
+            AND NOT r.rolsuper AND current_user <> %s
+            AND has_table_privilege(%s, 'clear_mint.spent_proofs', 'INSERT')
+        """, (runtime_role, runtime_role)).fetchone():
+            raise RuntimeError("require Clear schema owner and existing runtime role")
+        raw.execute("CREATE SCHEMA clear_refresh")
+        raw.execute("REVOKE ALL ON SCHEMA clear_refresh FROM PUBLIC")
+        raw.execute(f"CREATE TABLE clear_refresh.receipts {COLUMNS}")
+        raw.execute("CREATE INDEX refresh_expiry ON clear_refresh.receipts(expires)")
+        raw.execute("REVOKE ALL ON clear_refresh.receipts FROM PUBLIC")
+        role = sql.Identifier(runtime_role)
+        raw.execute(sql.SQL("GRANT USAGE ON SCHEMA clear_refresh TO {}").format(role))
+        raw.execute(sql.SQL(
+            "GRANT SELECT, INSERT, DELETE ON clear_refresh.receipts TO {}"
+        ).format(role))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
+    commands.add_parser("install-refresh")
     commands.add_parser("init").add_argument(
         "--new-mint",
         action="store_true",
@@ -100,7 +128,13 @@ def main():
     )
     args = parser.parse_args()
     try:
-        if args.command == "init":
+        if args.command == "install-refresh":
+            install_refresh(
+                os.environ["CLEAR_MIGRATION_DATABASE_URL"],
+                os.environ["CLEAR_POSTGRES_RUNTIME_ROLE"],
+            )
+            print("Installed optional Clear refresh receipts")
+        elif args.command == "init":
             install(
                 os.environ["CLEAR_MIGRATION_DATABASE_URL"],
                 os.environ["CLEAR_POSTGRES_RUNTIME_ROLE"],

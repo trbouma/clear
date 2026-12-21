@@ -909,3 +909,19 @@ checking both stores. Once PostgreSQL accepts new writes, reverting to the
 old SQLite snapshot could lose issuance or make spent notes spendable again.
 Stop traffic and recover from the current ledger or reconcile every change
 before switching back. Never run both databases as independent authorities.
+
+## Optional refresh receipts
+
+[Mint-assisted refresh](MINT-ASSISTED-TOKEN-REFRESH.md) adds an optional
+SQLite table `refresh_receipts` or PostgreSQL table `clear_refresh.receipts`.
+Both contain a keyed lookup (primary key), keyed request binding, sealed
+replacement response and indexed expiry in Unix seconds. The public runtime
+gets schema usage and SELECT, INSERT and DELETE on the PostgreSQL receipt
+table only. Core revision 1 permissions and SQLite v5 ledger rows retain
+their existing meaning. A refresh records a normal swap.
+
+Back up the **whole database** to preserve the recovery window. SQLite
+preflight recognizes the exact optional table and index. Cross-backend
+transfer refuses a nonempty receipt table. Drain and prune receipts before
+taking the final migration snapshot. Compare the core ledger before
+provisioning the optional schema on PostgreSQL.
