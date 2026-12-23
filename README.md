@@ -95,6 +95,10 @@ and the tests needed before a pilot. See also the
 lets a small client exchange a bearer token directly at the mint.
 This optional extension is disabled by default. See the [visitor overview](website/token-refresh.md).
 
+[Mint-Assisted Token Splitting](docs/MINT-ASSISTED-TOKEN-SPLITTING.md)
+proposes returning two independent tokens for a payment and its change.
+See the [visitor overview](website/token-splitting.md).
+
 ## Current milestone
 
 - Cashu-compatible key discovery, swap, and proof-state endpoints
