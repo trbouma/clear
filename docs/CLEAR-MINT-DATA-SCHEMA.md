@@ -918,10 +918,14 @@ Both contain a keyed lookup (primary key), keyed request binding, sealed
 replacement response and indexed expiry in Unix seconds. The public runtime
 gets schema usage and SELECT, INSERT and DELETE on the PostgreSQL receipt
 table only. Core revision 1 permissions and SQLite v5 ledger rows retain
-their existing meaning. A refresh records a normal swap.
+their existing meaning. Both refresh and [token splitting](MINT-ASSISTED-TOKEN-SPLITTING.md)
+record ordinary swaps. Split receipts use a `split:` lookup prefix, independent
+key derivation and an amount-bound request digest. Their sealed response
+contains both legs. Original refresh lookups remain unchanged. No new
+schema or grants are needed for a mint with this table.
 
 Back up the **whole database** to preserve the recovery window. SQLite
 preflight recognizes the exact optional table and index. Cross-backend
-transfer refuses a nonempty receipt table. Drain and prune receipts before
+transfer refuses a nonempty receipt table. Drain both routes and prune receipts before
 taking the final migration snapshot. Compare the core ledger before
 provisioning the optional schema on PostgreSQL.

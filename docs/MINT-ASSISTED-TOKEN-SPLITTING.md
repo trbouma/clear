@@ -1,6 +1,6 @@
 # Mint-Assisted Token Splitting
 
-**23 December 2026 · Design proposal · No live split endpoint**
+**23 December 2026 · Experimental implementation · Disabled by default**
 
 [Visitor overview](../website/token-splitting.md) · [Mint-Assisted Token Refresh](MINT-ASSISTED-TOKEN-REFRESH.md) · [SmartThing 003 — The Float](https://github.com/trbouma/smartthing/blob/main/docs/003-the-float.md)
 
@@ -16,20 +16,27 @@ A Cashu token is a container for one or more Mint Notes. A client that
 already has an exact subset of Cashu proofs can package those separately
 if it can safely track and remove them from the original set. A wallet can
 also prepare blinded outputs for the existing `POST /v1/swap` operation.
-The proposed helper gives a token-only client a consistent way to obtain
+The opt-in helper gives a token-only client a consistent way to obtain
 fresh, disjoint outputs even when the input denominations do not fit.
 
 | Operation | Who prepares the outputs? | What the caller receives |
 | --- | --- | --- |
 | Existing swap | Wallet or capable client | Blind signatures to unblind locally |
 | Existing opt-in refresh | Clear | One fresh token for the full value |
-| Proposed split | Clear | One payment token and one change token |
+| Opt-in split | Clear | One payment token and one change token |
 
-## Proposed contract
+## Client contract
 
-A separate, disabled-by-default Clear extension would advertise availability
-and limits through `GET /v1/info`. Refresh support alone says nothing about
-split support. Leave current refresh, swap and wallet clients unchanged.
+Check `clear_token_split.mode` in `GET /v1/info` at the trusted mint.
+Only `on` allows new splits. In `drain` the service recovers previously
+committed results. When disabled the route and discovery field are absent.
+This Clear extension is independent of token refresh and the Cashu NUTs.
+
+Send exactly two JSON fields and a fresh private retry key generated with
+`secrets.token_hex(32)`. Maximums are 65,536 request bytes, 128 input
+proofs, 2,147,483,647 total credits and 128 output proofs across both tokens.
+Each leg uses powers of two, repeating the largest supported denomination
+when needed. An amount within the limit can still require too many outputs.
 
 The example below uses placeholders. Send one ordinary bearer token over
 HTTPS to a configured, trusted mint. Pin the mint origin, canonical CMU
@@ -43,11 +50,11 @@ Idempotency-Key: <fresh private 32-byte value encoded as 64 hex characters>
 {"token":"cashuB<input>","amount":1}
 ```
 
-A proposed successful response with `Cache-Control: no-store` would be
+A successful response has `Cache-Control: no-store` and this shape
 
 ```json
 {
-  "mint": "https://brazil-mint.safebox.dev",
+  "mint": "https://mint.example",
   "unit": "cmu-<canonical-unit-suffix>",
   "keyset_id": "<full-keyset-id>",
   "amount": 123,
@@ -106,6 +113,36 @@ The mint can link and copy both outputs. Holders who need to keep their
 new secrets private from the mint should use a locally blinded swap.
 Exclude tokens and retry secrets from logs, traces and URLs. Protect
 recovery records and backups as spendable value.
+
+## Operator rollout and recovery
+
+1. Keep `CLEAR_TOKEN_SPLIT=off` until the public service and its backups
+   are ready. The operator listener never exposes the endpoint. No change
+   to existing wallets, credits, refresh configuration or core schema is
+   required.
+2. Back up the complete ledger. If PostgreSQL already has the refresh
+   receipt table and grants, reuse them. **Do not rerun the installer.**
+   Otherwise follow the [one-time receipt installation](MINT-ASSISTED-TOKEN-REFRESH.md#operator-rollout-and-recovery)
+   before enabling either operation. SQLite creates the optional table
+   on startup when needed. Keep both kinds of receipt with the spent ledger.
+3. Require HTTPS, disable body and retry-header logging and apply edge
+   request limits. Set `CLEAR_TOKEN_SPLIT=on` on all public instances and
+   restart. Verify discovery and use disposable credits first. This enables
+   every active CMU. Each process allows four concurrent splits. The ledger
+   admits 60 new splits per minute and 10,000 active split receipts,
+   independently of refresh quotas.
+4. To retire the endpoint, switch all instances to `drain` for at least
+   24 hours after the last split, then restart in drain mode to prune
+   expired receipts before switching to `off`. To migrate storage, drain
+   **both** operations and confirm the shared receipt table is empty.
+
+| HTTP result | Client action |
+| --- | --- |
+| 200 | Verify both tokens and checkpoint the pair before using either. |
+| 400, 413, 415 | Check request format, size, amount, proof status and mint identity. Never assume a rejected token is spendable. |
+| 409 | Stop and reconcile a mismatched retry or a missing receipt in drain mode. |
+| 429 | Back off and retry the saved operation. Recovery takes priority. |
+| 503 or lost response | Keep the input locked and retry the same request and key within 24 hours of commit. |
 
 ## Pilot acceptance checks
 

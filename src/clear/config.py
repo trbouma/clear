@@ -40,8 +40,11 @@ class Settings:
     postgres_url: str | None = field(default=None, repr=False)
 
     token_refresh: str = "off"
+    token_split: str = "off"
 
     def __post_init__(self) -> None:
+        if self.token_split not in {"off", "on", "drain"}:
+            raise ValueError("CLEAR_TOKEN_SPLIT must be off, on or drain")
         if self.token_refresh not in {"off", "on", "drain"}:
             raise ValueError("CLEAR_TOKEN_REFRESH must be off, on or drain")
         if (self.database_path is None) == (self.postgres_url is None):
@@ -114,6 +117,7 @@ class Settings:
                 None if url else Path(path or "./data/clear.sqlite3").expanduser()
             ),
             postgres_url=url,
+            token_split=os.getenv("CLEAR_TOKEN_SPLIT", "off"),
             token_refresh=os.getenv("CLEAR_TOKEN_REFRESH", "off"),
             master_secret=master_secret,
             operator_token=operator_token,

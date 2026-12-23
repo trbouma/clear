@@ -10,7 +10,7 @@ Imagine a community centre with a small electronic display. Every few
 minutes it shows a new conversation. A visitor can take one Inference
 Credit home to try an AI service on their own phone.
 
-The display needs change, much like a cashier opening a till. Clear could
+The display needs change, much like a cashier opening a till. A participating Clear mint can
 exchange the Mint Notes in its original token for two separate tokens.
 
 | Before | After | Who can use it? |
@@ -25,7 +25,7 @@ credit, it still belongs to the display.
 
 ## What makes this useful?
 
-The display can give the visitor a token over Bluetooth without sharing its
+The proposed display could give the visitor a token over Bluetooth without sharing its
 remaining balance or asking the visitor to open an account with the display.
 The phone needs a connection to the mint to secure the credit in its wallet.
 A copied token can only be spent once.
@@ -36,10 +36,11 @@ Here the mint prepares both tokens and could keep a copy. A wallet that
 creates its own private Mint Notes gives the holder more privacy. The
 simpler approach is intended for small devices whose owners trust the mint.
 
-!!! note "Proposed capability"
-    Clear already supports [refreshing a token](token-refresh.md) for another
-    of equal value. Returning two separate tokens is a proposed extension.
-    The display giveaway is an example of how it could be used.
+!!! note "Available to test"
+    [Token splitting](api.md#mint-assisted-token-splitting) is experimental and off by default.
+    A mint can enable it independently of [token refresh](token-refresh.md).
+    The display giveaway is still a proposal. Splitting prepares the two
+    tokens. The device must arrange delivery separately.
 
 [See how SmartThing would manage a float](https://smartthing.safebox.dev/milestone-003/) ·
-[Read the technical proposal](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-SPLITTING.md)
+[Read the technical guide](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-SPLITTING.md)

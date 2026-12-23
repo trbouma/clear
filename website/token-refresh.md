@@ -52,4 +52,4 @@ recovery. It does not shorten the life of the credits.
 [Read the design and operating guide](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-REFRESH.md)
 · [Explore walletless funded agents](https://trbouma.github.io/clear402/milestone-006/)
 
-Want to set aside part of the balance? Explore the [token splitting proposal](token-splitting.md).
+Want to set aside part of the balance? Explore the [token splitting guide](token-splitting.md).

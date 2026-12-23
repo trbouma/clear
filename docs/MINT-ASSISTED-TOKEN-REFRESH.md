@@ -109,11 +109,12 @@ spending conditions are unsupported. The mint never fetches token URLs.
 ## Operator rollout and recovery
 
 1. Leave `CLEAR_TOKEN_REFRESH=off` for ordinary deployments. The route,
-   discovery field and receipt initialization are absent. No changes to
+   discovery field and refresh operations are absent. The optional receipt
+   table is also used by [token splitting](MINT-ASSISTED-TOKEN-SPLITTING.md). No changes to
    existing wallets or treasury authorization are needed.
 2. Back up the complete mint. On PostgreSQL, after core installation and
    any import comparison, run `poetry run python -m clear.postgres_admin install-refresh`
-   once with the dedicated schema owner's `CLEAR_MIGRATION_DATABASE_URL`
+   only if the receipt schema is absent, with the dedicated schema owner's `CLEAR_MIGRATION_DATABASE_URL`
    and the existing `CLEAR_POSTGRES_RUNTIME_ROLE`. Keep owner credentials
    outside both services. The installer creates a separate schema in
    the **same database**. SQLite creates the optional table on enablement.
@@ -122,7 +123,8 @@ spending conditions are unsupported. The mint never fetches token URLs.
    and restart it. The setting covers **all active CMUs**. Check discovery
    and test with disposable notes first. A process handles up to four
    concurrent refresh operations. The database admits up to 60 new swaps
-   per minute and 10,000 active receipts across the mint.
+   per minute and 10,000 active refresh receipts across the mint. Split
+   capacity is counted independently.
 4. Keep receipts and spent proofs together in backups. Clear derives
    separate HMAC values for lookup, token binding and the AES-GCM key
    from the client retry secret. The client must protect that secret

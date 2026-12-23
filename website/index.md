@@ -155,8 +155,8 @@ and records retired supply without implying a Lightning payout.
 ## Making change for a small device
 
 How could a display give a visitor one credit while keeping the other 122?
-[Mint-Assisted Token Splitting](token-splitting.md) explores a proposed
-way to divide an existing allowance without issuing any new credits.
+[Mint-Assisted Token Splitting](token-splitting.md) lets a trusted mint
+divide an existing allowance without issuing any new credits.
 
 ## The rule that keeps Clear clear
 

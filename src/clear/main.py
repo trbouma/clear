@@ -97,14 +97,16 @@ def create_app(
     configured = settings or Settings.from_env()
     store = build_store(configured)
     keyset = store.keyset
-    refresh_enabled = configured.token_refresh != "off" and surface != "operator"
-    if refresh_enabled:
+    exchange_enabled = surface != "operator" and (
+        configured.token_refresh != "off" or configured.token_split != "off"
+    )
+    if exchange_enabled:
         from clear import refresh
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store.initialize()
-        if refresh_enabled:
+        if exchange_enabled:
             refresh.initialize(store)
         yield
 
@@ -362,7 +364,7 @@ def create_app(
                 **currency_alias_response(),
             },
             "policy": policy_response(),
-            **(refresh.discovery(configured) if refresh_enabled else {}),
+            **(refresh.discovery(configured) if exchange_enabled else {}),
             "nuts": {
                 "4": {
                     "methods": [
@@ -485,7 +487,7 @@ def create_app(
             return _protocol_error(str(exc), 11002)
         return {"signatures": signatures}
 
-    if refresh_enabled:
+    if exchange_enabled:
         refresh.register(app, store, configured)
 
     @app.post("/v1/swap")

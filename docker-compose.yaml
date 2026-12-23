@@ -26,6 +26,7 @@ services:
       CLEAR_MINT_SERVICE_MANAGEMENT: "${CLEAR_MINT_SERVICE_MANAGEMENT:-independent}"
       # SQLite uses ./data/clear.sqlite3 under WORKDIR /app on the existing mount.
       CLEAR_TOKEN_REFRESH: "${CLEAR_TOKEN_REFRESH:-off}"
+      CLEAR_TOKEN_SPLIT: "${CLEAR_TOKEN_SPLIT:-off}"
       CLEAR_STORAGE: "${CLEAR_STORAGE:-sqlite}"
       CLEAR_POSTGRES_URL: "${CLEAR_POSTGRES_URL:-}"
       CLEAR_MINT_URL: "${CLEAR_MINT_URL:-http://127.0.0.1:3339}"

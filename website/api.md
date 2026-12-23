@@ -51,6 +51,46 @@ atomically. On timeout, repeat the identical request with the same key
 within 24 hours. Never spend a pending token elsewhere. Keep tokens and
 keys out of logs. [Read the full contract and deployment instructions](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-REFRESH.md).
 
+## Mint-Assisted Token Splitting
+
+Check `clear_token_split.mode` in `GET /v1/info`. Only `on` accepts new
+splits. This optional [mint-assisted operation](token-splitting.md) is
+off by default. The mint sees both output tokens and could retain copies.
+
+Persist the input token, payment amount and a fresh secret retry key before
+contacting the trusted HTTPS mint. Use 32 random bytes encoded as 64 lowercase
+hex characters. Keep the body and key out of logs. Never follow redirects.
+
+```http
+POST /v1/token/split HTTP/1.1
+Content-Type: application/json
+Idempotency-Key: <private-retry-key>
+
+{"token":"cashuB<input>","amount":1}
+```
+
+For a 123-credit input the zero-fee response contains two separate tokens.
+
+```json
+{
+  "mint": "https://mint.example",
+  "unit": "cmu-<canonical-unit-suffix>",
+  "keyset_id": "<full-keyset-id>",
+  "amount": 123,
+  "payment": {"amount": 1, "token": "cashuB<payment>"},
+  "change": {"amount": 122, "token": "cashuB<change>"}
+}
+```
+
+Use a positive integer **less than** the total. Check the advertised
+limits and send only ordinary notes from one mint, CMU and keyset.
+Decode both tokens and check their identities, distinct proofs and amounts
+before saving both together. On a lost response retry the identical
+operation with the same key within 24 hours. The same pair can be
+recovered in `drain` mode. Replaying a receipt never restores spent value.
+
+[Limits, errors and rollout instructions](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-SPLITTING.md)
+
 ## Restoring a lost response
 
 If a wallet loses the response to issuance or a swap, it can request
