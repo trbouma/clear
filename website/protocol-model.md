@@ -21,6 +21,11 @@ Clear preserves the central Cashu model:
 - spent-secret tracking; and
 - proof-state checks.
 
+A blind signature is an intermediate result. A wallet unblinds it to
+complete a spendable proof. Clear can perform both sides of that process
+for a constrained client, in which case the mint sees the finished proof.
+[Compare the two privacy models](mint-note-privacy.md).
+
 This retained protocol should be distinguished from Clear's changed
 institutional model. Most Cashu deployments couple issuance to receipt of
 bitcoin or a Lightning payment and couple redemption to an outgoing payment.

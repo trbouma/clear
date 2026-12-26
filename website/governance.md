@@ -110,8 +110,11 @@ request an issuance:
 5. The Treasury CLI unblinds the response and returns a Cashu token containing
    the issued Mint Notes.
 
-Clear never needs the treasurer's private key, and the mint never learns the
-final bearer note secrets.
+The treasurer’s private key stays with the treasurer. In this flow the CLI
+keeps the new Mint Note secrets hidden from Clear during issuance. The mint
+sees them when the notes are presented for exchange or redemption.
+[Mint-assisted exchanges](mint-note-privacy.md) also expose the replacement
+secrets to Clear.
 
 ## Mint clusters
 

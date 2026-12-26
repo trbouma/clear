@@ -1,25 +1,23 @@
 ---
 title: Mint-Assisted Payment Requests
-description: How Taskwell could receive Inference Credits through Clear402 using a QR code and a Clear mint.
+description: How Taskwell can receive Inference Credits through Clear402 using a QR code and a Clear mint.
 ---
 
 # Mint-Assisted Payment Requests
 
+[Who creates the Mint Notes, and what can the mint see?](mint-note-privacy.md)
+
 **Experimental mint feature · Off by default**
 
 Clear can now create a payment request, receive existing credits and
-return a fresh token to the requester. The Taskwell example below shows
-how a future Clear402 integration could use it. Taskwell still operates
-its own payment inbox today.
+return a fresh token to the requester. Taskwell uses this option through the Clear402
+Funding Gateway for Clear Brazil Inference Credits. Other credit types
+can still use Taskwell’s own payment inbox.
 
 Imagine you have 75 Inference Credits in Taskwell and want another 100
 for upcoming assignments. You select **Top Up**, scan the QR code with
 OakGate and confirm the transfer. When it settles, your balance reads
 **175 Inference Credits**.
-
-Taskwell already offers QR top-ups. The proposed change is who does the
-work behind the screen. Clear would receive the credits, and Taskwell
-would use Clear402 for both funding and buying inference.
 
 ## One top-up, three steps
 
@@ -46,9 +44,9 @@ Adding funds does not start an assignment.
 
 ## Why this matters for builders
 
-An application could display a QR code and collect a token without running
-a messaging inbox or connecting directly to each mint. Clear402 would
-handle those API calls for Taskwell. The same approach could serve a
+For this top-up Taskwell displays a QR code and collects a token without
+running a messaging inbox or contacting the mint directly. Clear402 handles
+the funding calls. The same approach could serve a
 prepaid device or a checkout terminal.
 
 The trade-off is trust. The mint and a gateway that handles the token

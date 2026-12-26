@@ -4,6 +4,8 @@ description: How a small device could set aside one credit to give away while ke
 
 # Mint-Assisted Token Splitting
 
+[Who creates the Mint Notes, and what can the mint see?](mint-note-privacy.md)
+
 **How do you give someone one credit when your only token is worth 123?**
 
 Imagine a community centre with a small electronic display. Every few

@@ -1,5 +1,7 @@
 # Mint-Assisted Token Consolidation
 
+[Who creates the Mint Notes, and what can the mint see?](mint-note-privacy.md)
+
 A device has 75 Inference Credits left. Someone adds another 100. With
 consolidation the device can keep **one token worth 175 credits**. The mint
 exchanges both tokens together. No new credits enter circulation.

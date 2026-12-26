@@ -3,10 +3,12 @@
 **Experimental Clear pilot · Disabled by default**
 
 The mint implements quote creation, Nostr receipt, status and claim.
-The Taskwell and Clear402 integration below remains a proposal. Neither
-application needs to change for existing wallet transfers to continue.
+Taskwell supports the Clear402 Funding Gateway for Clear Brazil Inference
+Credits. Existing wallet transfers remain independent.
 
 [Visitor overview](../website/mint-assisted-payment-requests.md) · [Gateway integration and cutover](GATEWAY-FUNDING-QUOTES.md) · [CMU transfer request profile](CMU-PAYMENT-REQUEST-DESIGN.md)
+
+[Privacy and trust across mint-assisted operations](MINT-NOTE-PRIVACY.md)
 
 ## Decision
 
@@ -26,15 +28,15 @@ treasury quote. Keep the existing issuance endpoints and permissions intact.
 
 Today OakGate Wallet and POS use Acorn to create single-use NUT-18
 requests. OakGate tracks the request and distinguishes inbox detection
-from an accepted receipt backed by wallet history. Hosted Taskwell separately
-builds a request, receives encrypted messages through Stroma and contacts
+from an accepted receipt backed by wallet history. For other credits, hosted Taskwell can still
+build a request, receive encrypted messages through Stroma and contact
 the mint to refresh the incoming token. Its SDK also refreshes change
 directly after inference.
 
-| Participant | Proposed responsibility |
+| Participant | Pilot responsibility |
 | --- | --- |
 | Taskwell | Own the assignment, private claim credential, user binding and working balance. Display the QR and persist each deposit once. |
-| Clear402 | Be Taskwell's only funding and inference API. Discover supported credits, route to approved mints and preserve retry identity. |
+| Clear402 | Handle gateway funding and inference calls. Discover supported credits, route to approved mints and preserve retry identity. |
 | Clear | Create the request, receive the transfer, swap notes, track the quote and recover the same result after interruption. |
 | OakGate | Show the payer the credit, amount and recipient. Send through the existing compatible wallet flow. |
 
@@ -42,7 +44,7 @@ Taskwell still knows which credits it holds. It needs neither a relay
 subscription nor a Nostr signing key for these payments. Its sign-in and
 assignment permissions remain independent.
 
-## Proposed gateway transaction
+## Gateway transaction
 
 1. Taskwell has 75 Inference Credits from Clear Brazil. Before requesting
    another 100, it saves a random creation retry key and a separate private
@@ -64,19 +66,20 @@ assignment permissions remain independent.
    swap, spent state, audit, encrypted result and paid state together.
    A failed commit leaves no partially consumed batch. An identical
    delivery can recover the recorded outcome.
-6. Taskwell claims through Clear402. Verify the returned identity and
-   value, then commit the token and unique deposit reference together.
-   A lost response or repeated claim must never add another 100.
-7. The working balance is now **175**. Optionally ask Clear402 to route
-   [consolidation](MINT-ASSISTED-TOKEN-CONSOLIDATION.md) to Clear. Retain
-   both tokens if consolidation is unavailable. Reserve both during an
-   uncertain exchange and recover before spending. Funding grants no
-   permission to run an assignment.
+6. Taskwell can reserve its 75 credits and include them in the claim.
+   Clear402 claims the 100-credit token and requests a separate
+   [consolidation](MINT-ASSISTED-TOKEN-CONSOLIDATION.md) at Clear.
+   Both services see the inputs and replacement. If the original balance
+   cannot fit the claim, Taskwell can claim just the deposit instead.
+7. Taskwell verifies the returned identity and amount and commits the
+   token and deposit reference together. The balance is **175**. A retry
+   must never add another 100. Recover uncertain claims with the same
+   credentials and inputs. Funding grants no permission to run an assignment.
 
 ## Mint API
 
 Discover `clear_payment_requests` via `GET /v1/info`. The following routes
-belong to Clear. In the proposed gateway flow only Clear402 contacts
+belong to Clear. In the gateway flow only Clear402 contacts
 them. This pilot accepts exact payments of existing credits, with zero
 fee. It neither issues new credits nor consolidates an existing balance.
 

@@ -4,6 +4,8 @@
 
 [Visitor overview](../website/token-refresh.md) · [Clear402 brief 006](https://github.com/trbouma/clear402/blob/main/docs/006-walletless-funded-agents.md)
 
+[Privacy and trust across mint-assisted operations](MINT-NOTE-PRIVACY.md)
+
 ## Why refresh change?
 
 An agent pays ten Inference Credits for a one-credit answer. The payment

@@ -3,6 +3,8 @@
 Experimental, opt-in. This is a zero-fee swap of existing Mint Notes. It
 does not authorize issuance, retire value or change treasury roles.
 
+[Privacy and trust across mint-assisted operations](MINT-NOTE-PRIVACY.md)
+
 ## Contract
 
 Discover `clear_token_consolidate` on `GET /v1/info`. In mode `on`, send

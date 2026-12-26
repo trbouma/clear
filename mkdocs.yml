@@ -43,6 +43,7 @@ nav:
       - Unit and Currency Model: currency-model.md
       - How Clear Is Governed: governance.md
       - Protocol Model: protocol-model.md
+      - Mint Note Privacy: mint-note-privacy.md
       - Mint-Assisted Token Refresh: token-refresh.md
       - Mint-Assisted Token Splitting: token-splitting.md
       - Mint-Assisted Token Consolidation: token-consolidation.md

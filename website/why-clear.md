@@ -148,9 +148,10 @@ eligibility, acceptance, and settlement.
 
 Clear aims to give these vouchers cash-like flexibility: people hold them
 locally, present or transfer them directly, and do not need a named balance at
-the mint. Blind signatures provide transaction privacy, although wallets,
-networks, and redemption locations can still reveal metadata. This is a privacy
-design, not a promise of perfect anonymity.
+the mint. Wallet-managed blind swaps keep new spending secrets private
+from the mint. Wallets, networks and redemption locations can still reveal
+metadata. [Mint-assisted operations](mint-note-privacy.md) let simpler clients
+delegate this work to Clear, which then sees the new secrets too.
 
 Clear vouchers are not intended to function as legal tender. They are
 voluntarily recognized instruments within a limited network. Ordinary money may

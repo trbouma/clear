@@ -1,12 +1,13 @@
 # Funding quotes through Clear402
 
-**Gateway proposal.** The Clear mint endpoints are implemented and off by default. See [Mint-Assisted Payment Requests](MINT-ASSISTED-PAYMENT-REQUESTS.md)
-for the quote lifecycle, settlement guarantees and proposed API.
+**Pilot and longer-term design.** Taskwell supports gateway QR funding for
+Clear Brazil Inference Credits. Other credits can use the direct Stroma
+receiver. The payment SDK still refreshes inference change at the mint.
+Moving every operation behind Clear402 remains a design goal.
 
-Today hosted Taskwell receives QR payments via Stroma,
-checks the mint and refreshes incoming notes directly. Its payment SDK
-also refreshes inference change at the mint. Both paths have to move for
-Clear402 to become Taskwell's only funding and inference API.
+See [Mint-Assisted Payment Requests](MINT-ASSISTED-PAYMENT-REQUESTS.md)
+for the implemented flow and [Mint Note privacy](MINT-NOTE-PRIVACY.md)
+for what the mint and gateway can observe.
 
 ## A payment request for 100 existing credits
 
@@ -32,10 +33,11 @@ request to pay from private authority to collect the result.
    A retry after a lost reply returns the same token. Taskwell stores it
    exactly once by quote ID before acknowledging delivery. Unclaimed paid
    quotes require durable recovery independent of unpaid quote expiry.
-5. With 75 already held, Taskwell can reserve both tokens and ask Clear402
-   to consolidate them through Clear into 175. Preserve the incoming
-   payment separately if consolidation is unavailable or exceeds limits.
-   Continue to enforce provider tender limits and assignment budgets.
+5. For a combined claim, Taskwell reserves its existing 75 before step 4
+   and includes that token with the claim. Clear402 asks Clear to combine
+   the 75 and 100 and returns one token worth 175. A plain claim is possible
+   when the existing token exceeds limits. Never change the claim after
+   an uncertain response.
 
 ## Keep supply and authority separate
 

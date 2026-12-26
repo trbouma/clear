@@ -32,8 +32,9 @@ issuer for every transfer. The name describes the relationship:
 The core mechanism is **mint-enforced unspent bearer proofs**. Wallets hold the
 proofs; the mint maintains the authoritative pending and spent state. A recipient
 normally swaps received notes for fresh ones to prevent the sender from reusing
-them. Privacy comes from Cashu's blind signatures, while spendability and
-redemption still depend on the mint and the responsible institutions.
+them. A wallet can hide the new spending secrets from Clear. When a device
+asks Clear to make a ready-to-spend token, the mint sees those secrets and
+could recognize the notes later. [Who creates the Mint Notes?](mint-note-privacy.md)
 
 Payment rails can fund or settle a program. Clear supplies the minting layer:
 who may issue a unit, what holders possess, and how that unit circulates under
@@ -161,7 +162,7 @@ divide an existing allowance without issuing any new credits.
 ## Receiving credits through a gateway
 
 How could Taskwell accept a 100-credit top-up without managing a payment
-inbox? Follow the [proposed transfer through Clear402](mint-assisted-payment-requests.md)
+inbox? Follow the [pilot transfer through Clear402](mint-assisted-payment-requests.md)
 from the OakGate scan to the updated working balance.
 
 ## The rule that keeps Clear clear

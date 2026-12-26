@@ -4,6 +4,8 @@
 
 [Visitor overview](../website/token-splitting.md) · [Mint-Assisted Token Refresh](MINT-ASSISTED-TOKEN-REFRESH.md) · [SmartThing 003 — The Float](https://github.com/trbouma/smartthing/blob/main/docs/003-the-float.md)
 
+[Privacy and trust across mint-assisted operations](MINT-NOTE-PRIVACY.md)
+
 ## Make change before there is a recipient
 
 A display holds a token worth 123 Inference Credits. It wants to give one

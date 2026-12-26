@@ -13,6 +13,13 @@ authority.** Bitcoin, Lightning, bank payments, and other rails may fund or
 settle a Clear program, but they do not have to define its unit or authorize
 each minting event.
 
+**Who creates the Mint Notes?** A wallet can keep new spending secrets
+private from the mint by preparing blinded outputs and unblinding the
+signatures itself. Clear’s optional mint-assisted services do that work
+for constrained clients. The mint sees the resulting tokens and could
+recognize their notes later. See [Mint Note privacy](docs/MINT-NOTE-PRIVACY.md)
+and the [visitor overview](website/mint-note-privacy.md).
+
 The name describes the complete relationship: a holder receives a credit, the
 issuer recognizes a corresponding liability, ecash makes that value privately
 transferable, issuance is authorized, and the resulting Mint Notes are
@@ -109,8 +116,8 @@ and the [proposed funding quote flow](docs/GATEWAY-FUNDING-QUOTES.md).
 
 [Mint-Assisted Payment Requests](docs/MINT-ASSISTED-PAYMENT-REQUESTS.md)
 lets Clear receive existing credits and return a replacement token.
-This pilot is disabled by default. The proposed Clear402 integration uses
-Taskwell as its reference application. See the
+This pilot is disabled by default. Taskwell supports Clear Brazil Inference
+Credit top-ups through the optional Clear402 Funding Gateway. See the
 [100-credit example](website/mint-assisted-payment-requests.md).
 
 ## Current milestone

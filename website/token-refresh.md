@@ -1,5 +1,7 @@
 # Mint-Assisted Token Refresh
 
+[Who creates the Mint Notes, and what can the mint see?](mint-note-privacy.md)
+
 **What if the person who gave you change kept a copy?**
 
 Imagine giving a software assistant ten Inference Credits. It spends one
