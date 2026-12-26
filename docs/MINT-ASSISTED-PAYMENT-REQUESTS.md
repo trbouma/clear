@@ -2,9 +2,12 @@
 
 **Experimental Clear pilot · Disabled by default**
 
-The mint implements quote creation, Nostr receipt, status and claim.
-Taskwell supports the Clear402 Funding Gateway for Clear Brazil Inference
-Credits. Existing wallet transfers remain independent.
+**Clear makes NUT-18 payment reception available as a service.**
+
+A payer’s wallet can pay a standard Cashu payment request while a small
+terminal uses three HTTPS operations to receive the proceeds. The terminal
+requests a quote, checks its status and claims a token. Clear runs the
+Nostr inbox, verifies the incoming proofs and settles the transfer.
 
 [Visitor overview](../website/mint-assisted-payment-requests.md) · [Gateway integration and cutover](GATEWAY-FUNDING-QUOTES.md) · [CMU transfer request profile](CMU-PAYMENT-REQUEST-DESIGN.md)
 
@@ -12,17 +15,132 @@ Credits. Existing wallet transfers remain independent.
 
 ## Decision
 
-Let Clear receive existing Mint Notes on behalf of an application. The
-application asks its gateway for a quote, displays a QR code, checks status
-and collects one replacement token. The mint takes responsibility for the
-inbox, validation, settlement and recoverable delivery. This is an optional
-alternative to wallet-managed receipt.
+An application can delegate receipt of existing Mint Notes to Clear,
+directly as the Waveshare POS does or through Clear402 as Taskwell does.
+The application remains responsible for protecting the claim secret,
+presenting the correct request and saving the resulting token exactly once.
+A wallet can still [receive payments itself](CMU-PAYMENT-REQUEST-DESIGN.md).
 
 The interaction resembles paying a Lightning mint quote. The accounting
 differs. OakGate supplies **existing** credits. Clear consumes the inputs
 and creates equal-value replacements in one swap. Issued, retired and
 circulating totals stay unchanged. A payment event cannot authorize a
 treasury quote. Keep the existing issuance endpoints and permissions intact.
+
+## What NUT-18 defines and what Clear provides
+
+[Cashu NUT-18](https://github.com/cashubtc/nuts/blob/main/18.md) defines
+the exchange between the payer and the receiver. In this pilot Clear acts
+as the receiver on the application’s behalf.
+
+| Part of the exchange | NUT-18 | Clear pilot |
+| --- | --- | --- |
+| Request | `creqA` encodes a CBOR payment request using URL-safe Base64. | Clear creates an exact-amount quote and supplies a single-use request for the selected Clear Mint Unit. |
+| Correlation | The request’s `i` field supplies the payment payload’s top-level `id`. | Clear uses the quote ID for both fields and looks up the corresponding record in its shared inbox. |
+| Delivery | The Nostr transport identifies an `nprofile` destination and can specify NIP-17. | Clear operates the receiving key and relay connection, validates the proofs and swaps them for equal value. |
+| Application access | The specification leaves the receiver’s internal API to the implementation. | Clear provides [quote creation, status and recoverable claim](#mint-api) with a private collection credential. |
+
+**The quote ID is the payment ID.** The payer returns this public reference
+with the proofs. Only the collecting client needs the private credential.
+The payer does not need to call Clear’s quote or claim endpoints.
+
+The QR code and the compact Waveshare Bluetooth exchange present the request
+to the payer. The payment itself travels over Nostr in both cases. The
+Bluetooth format is specific to SmartThing and OakGate. The live test
+establishes interoperability with OakGate. Other wallets would need support
+for the requested unit, mint and NIP-17 delivery, and separate testing.
+
+## Direct collection with the Waveshare POS and OakGate
+
+In the [SmartThing 006 pilot](https://smartthing.safebox.dev/milestone-006/),
+a Waveshare ESP32-S3 collected one Inference Credit from an OakGate wallet.
+The terminal contacted Clear Brazil directly over HTTPS. Clear operated
+the Nostr inbox. The terminal needed neither a relay connection nor a
+Nostr key.
+
+### Follow one reference through the system
+
+The following ID is synthetic. Each row carries the same 16 bytes.
+
+| Boundary | Field | Example value |
+| --- | --- | --- |
+| Clear quote response | `quote` | `00112233445566778899aabbccddeeff` |
+| Decoded NUT-18 request | `i` | `00112233445566778899aabbccddeeff` |
+| Acorn wallet | `request.payment_id` | `00112233445566778899aabbccddeeff` |
+| Decrypted payment JSON | top-level `id` | `00112233445566778899aabbccddeeff` |
+| Clear PostgreSQL record | `clear_payments.requests.quote` | `00112233445566778899aabbccddeeff` |
+
+The Nostr event ID identifies a delivery. Each `proofs[].id` identifies
+a signing keyset. Neither field selects a quote. Multiple open requests
+can share the same payment receiver, amount and credit unit.
+
+### From quote to stored Mint Note
+
+1. **Save recovery material.** Before any network call, the
+   [Waveshare POS](https://github.com/trbouma/smartthing/blob/main/src/pos.cpp)
+   saves an independent retry key and claim secret. It calls
+   `POST /v1/payment/quote` with the retry key in `Idempotency-Key`, the
+   claim verifier in `claim_hash`, amount `1`, unit `cmu-008057f10479383f`
+   and the full Clear Brazil Inference Credits keyset ID.
+2. **Create the quote.** Clear validates the active keyset and generates
+   a random 128-bit reference. It stores the reference, verifier, retry
+   digest, mint, unit, keyset, amount, receiver, relay and deadline. The
+   initial state is `UNPAID`. The response includes the public `quote`
+   and the encoded `request`.
+3. **Encode the destination and reference.** Clear’s `request_code`
+   writes the quote reference to `i`, amount to `a`, unit to `u` and
+   the allowed mint list to `m`. It sets `s=true` for single use
+   and `mp=false` to require proofs from a listed mint.
+   The Nostr transport in `t` specifies NIP-17 and an `nprofile` containing
+   the dedicated payment public key and `wss://spurline.safebox.dev`.
+   Clear encodes the request as canonical CBOR and URL-safe Base64 with
+   the `creqA` prefix.
+4. **Present the same request two ways.** The terminal checks the terms
+   before showing the QR. Bluetooth carries the 16-byte reference and
+   four-byte big-endian Unix expiry. OakGate reconstructs the request
+   using the fixed one-credit profile. The payer compares the eight
+   characters on both screens and reviews the amount. Switching readers
+   does not create another quote.
+5. **Return the reference with payment.** When OakGate reads the request,
+   [Acorn’s decoder](https://github.com/trbouma/safebox-acorn/blob/main/acorn/payment_request.py)
+   supplies the payment ID to
+   [the wallet sender](https://github.com/trbouma/safebox-acorn/blob/main/acorn/acorn.py).
+   After approval the sender copies it to the top-level `id` alongside `mint`, `unit`
+   and `proofs`. It sends a kind 14 message inside an encrypted kind 1059
+   gift wrap to Clear’s payment identity via the specified relay.
+6. **Resolve and validate.** Clear polls the relay for kind 1059 events
+   addressed to its receiver. It unwraps each message, checks the inner
+   kind and recipient and matches `data["id"]` against open quotes.
+   `detect` looks up the row by `quote`, checks the deadline, configured
+   receiver, relay, mint, unit, keyset and exact total, and verifies that
+   the proofs are valid and unspent. It saves the encrypted candidate and
+   the event ID as `DETECTED`. The public reference alone cannot pay a quote.
+7. **Settle once.** Clear rechecks the candidate, deadline, active keyset
+   and unspent inputs under the ledger writer lock. It spends the input
+   proofs, creates equal-value replacements and commits the encrypted
+   result and `PAID` state in the same transaction. The mint can resume a
+   detected candidate after a restart.
+8. **Check status.** The terminal polls `GET /v1/payment/quote/{id}`
+   with its private bearer credential, waiting five seconds between
+   completed checks. Clear hashes the supplied secret and compares it
+   with the stored verifier. Status reports the terms without the token.
+   The terminal shows **In transit** on detection and waits for settlement.
+9. **Claim and save.** The POS posts the quote ID to
+   `POST /v1/payment/claim` with the same credential. Clear serves the
+   saved `cashuB` token and records `CLAIMED`. The POS validates the token,
+   checks for duplicate proofs and saves the receipt and removal of the
+   pending request together. It reads back the saved data before showing
+   **Payment received**. A lost response can be recovered with the same
+   quote and secret.
+
+**What the pilot verified.** On 26 December 2026 the terminal’s stored
+count rose from zero to one. Clear Brazil reported a matching claimed
+one-credit request. USB status exposes no quote ID, so the observations
+agree by amount and sequence. The [contract tests](../tests/test_payment_requests.py)
+verify the exact ID mapping and claim authorization in
+[Clear’s implementation](../src/clear/payments.py). A later sweep of two
+stored credits into OakGate was a separate wallet swap. Claiming a
+payment does not automatically transfer it back to the payer.
 
 ## What changes
 
@@ -35,6 +153,7 @@ directly after inference.
 
 | Participant | Pilot responsibility |
 | --- | --- |
+| Waveshare POS | Save the claim secret, present one public request, poll Clear directly and store the claimed token once. |
 | Taskwell | Own the assignment, private claim credential, user binding and working balance. Display the QR and persist each deposit once. |
 | Clear402 | Handle gateway funding and inference calls. Discover supported credits, route to approved mints and preserve retry identity. |
 | Clear | Create the request, receive the transfer, swap notes, track the quote and recover the same result after interruption. |
