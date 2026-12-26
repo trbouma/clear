@@ -185,6 +185,10 @@ def transfer(path: Path, url: str, *, database: str, write: bool):
         if raw.info.dbname != database:
             raise MigrationError("unexpected target database")
         with validated_snapshot(path) as (db, tables, report):
+            if "payment_requests" in tables:
+                if report["rows"]["payment_requests"]:
+                    raise MigrationError("preserve payment requests before transfer")
+                tables.pop("payment_requests")
             if "refresh_receipts" in tables:
                 if report["rows"]["refresh_receipts"]:
                     raise MigrationError("drain refresh receipts before transfer")

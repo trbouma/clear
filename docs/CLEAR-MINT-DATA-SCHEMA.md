@@ -27,6 +27,23 @@ mint URL + unit + keyset ID
 
 Friendly names and unit aliases are display hints only.
 
+## Optional payment inbox
+
+[Mint-Assisted Payment Requests](MINT-ASSISTED-PAYMENT-REQUESTS.md) use
+`payment_requests` on SQLite or `clear_payments.requests` on PostgreSQL.
+A quote pins its mint, CMU, keyset, amount, expiry, receiver and relay.
+Creation retry digests and claim verifiers are stored separately from
+the public ID. A unique delivery event and an authenticated encrypted
+candidate support restart recovery. The swap replaces the candidate with
+an encrypted result inside the spent-proof and audit transaction.
+The runtime may update only state, event and sealed contents on PostgreSQL.
+Expiry is derived for unsettled requests. Paid records remain recoverable.
+
+Back up the optional schema with the ledger and retain the mint master
+secret separately. The SQLite baseline recognizes the optional table.
+Core SQLite to PostgreSQL transfer refuses a nonempty payment table to
+avoid silently dropping recoverable claims.
+
 ## Identity Model
 
 The current implementation stores both:

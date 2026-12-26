@@ -89,21 +89,53 @@ def install(url, runtime_role, *, fresh=None):
             )
 
 
+def _extension_owner(raw, runtime_role):
+    from clear.postgres import check_revision
+
+    check_revision(raw)
+    if not raw.execute(
+        """
+        SELECT 1 FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner
+        WHERE n.nspname='clear_mint' AND r.rolname=current_user
+        AND NOT r.rolsuper AND current_user <> %s
+        AND has_table_privilege(%s, 'clear_mint.spent_proofs', 'INSERT')
+    """,
+        (runtime_role, runtime_role),
+    ).fetchone():
+        raise RuntimeError("require Clear schema owner and existing runtime role")
+
+
+def install_payments(url, runtime_role):
+    """Install the optional payment inbox separately from treasury quotes."""
+    from clear.payment_schema import COLUMNS
+
+    with session(url, write=True) as connection:
+        raw = connection.raw
+        _extension_owner(raw, runtime_role)
+        raw.execute("CREATE SCHEMA clear_payments")
+        raw.execute("REVOKE ALL ON SCHEMA clear_payments FROM PUBLIC")
+        raw.execute(f"CREATE TABLE clear_payments.requests {COLUMNS}")
+        raw.execute(
+            "CREATE INDEX payment_expiry ON clear_payments.requests(state, expires)"
+        )
+        raw.execute("REVOKE ALL ON clear_payments.requests FROM PUBLIC")
+        role = sql.Identifier(runtime_role)
+        raw.execute(sql.SQL("GRANT USAGE ON SCHEMA clear_payments TO {}").format(role))
+        raw.execute(
+            sql.SQL(
+                "GRANT SELECT, INSERT, UPDATE(state,event,sealed) "
+                "ON clear_payments.requests TO {}"
+            ).format(role)
+        )
+
+
 def install_refresh(url, runtime_role):
     """Add only the optional receipt schema to a provisioned Clear ledger."""
-    from clear.postgres import check_revision
     from clear.refresh_schema import COLUMNS
 
     with session(url, write=True) as connection:
         raw = connection.raw
-        check_revision(raw)
-        if not raw.execute("""
-            SELECT 1 FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner
-            WHERE n.nspname='clear_mint' AND r.rolname=current_user
-            AND NOT r.rolsuper AND current_user <> %s
-            AND has_table_privilege(%s, 'clear_mint.spent_proofs', 'INSERT')
-        """, (runtime_role, runtime_role)).fetchone():
-            raise RuntimeError("require Clear schema owner and existing runtime role")
+        _extension_owner(raw, runtime_role)
         raw.execute("CREATE SCHEMA clear_refresh")
         raw.execute("REVOKE ALL ON SCHEMA clear_refresh FROM PUBLIC")
         raw.execute(f"CREATE TABLE clear_refresh.receipts {COLUMNS}")
@@ -111,9 +143,11 @@ def install_refresh(url, runtime_role):
         raw.execute("REVOKE ALL ON clear_refresh.receipts FROM PUBLIC")
         role = sql.Identifier(runtime_role)
         raw.execute(sql.SQL("GRANT USAGE ON SCHEMA clear_refresh TO {}").format(role))
-        raw.execute(sql.SQL(
-            "GRANT SELECT, INSERT, DELETE ON clear_refresh.receipts TO {}"
-        ).format(role))
+        raw.execute(
+            sql.SQL(
+                "GRANT SELECT, INSERT, DELETE ON clear_refresh.receipts TO {}"
+            ).format(role)
+        )
 
 
 def main():
@@ -121,6 +155,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
     commands.add_parser("install-refresh")
+    commands.add_parser("install-payments")
     commands.add_parser("init").add_argument(
         "--new-mint",
         action="store_true",
@@ -128,7 +163,13 @@ def main():
     )
     args = parser.parse_args()
     try:
-        if args.command == "install-refresh":
+        if args.command == "install-payments":
+            install_payments(
+                os.environ["CLEAR_MIGRATION_DATABASE_URL"],
+                os.environ["CLEAR_POSTGRES_RUNTIME_ROLE"],
+            )
+            print("Installed optional Clear payment requests")
+        elif args.command == "install-refresh":
             install_refresh(
                 os.environ["CLEAR_MIGRATION_DATABASE_URL"],
                 os.environ["CLEAR_POSTGRES_RUNTIME_ROLE"],

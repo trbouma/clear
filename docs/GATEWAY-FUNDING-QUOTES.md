@@ -1,6 +1,6 @@
 # Funding quotes through Clear402
 
-**Proposal only.** See [Mint-Assisted Payment Requests](MINT-ASSISTED-PAYMENT-REQUESTS.md)
+**Gateway proposal.** The Clear mint endpoints are implemented and off by default. See [Mint-Assisted Payment Requests](MINT-ASSISTED-PAYMENT-REQUESTS.md)
 for the quote lifecycle, settlement guarantees and proposed API.
 
 Today hosted Taskwell receives QR payments via Stroma,

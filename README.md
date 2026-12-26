@@ -108,8 +108,9 @@ disabled by default. See the [visitor overview](website/token-consolidation.md)
 and the [proposed funding quote flow](docs/GATEWAY-FUNDING-QUOTES.md).
 
 [Mint-Assisted Payment Requests](docs/MINT-ASSISTED-PAYMENT-REQUESTS.md)
-proposes a way for Taskwell to receive existing credits through Clear402
-while Clear operates the payment inbox. See the
+lets Clear receive existing credits and return a replacement token.
+This pilot is disabled by default. The proposed Clear402 integration uses
+Taskwell as its reference application. See the
 [100-credit example](website/mint-assisted-payment-requests.md).
 
 ## Current milestone

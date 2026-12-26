@@ -2482,7 +2482,7 @@ pq = ["liboqs-python (==0.16.0.2)"]
 type = "git"
 url = "https://github.com/trbouma/stroma.git"
 reference = "main"
-resolved_reference = "a13b4de3a22942b5397b9813324d96fc2b01add7"
+resolved_reference = "b8e09c89acca6c80d3182380b34d823383b5467c"
 
 [[package]]
 name = "typing-extensions"

@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass, field
 from ipaddress import ip_network
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from stroma import KeyError as StromaKeyError
@@ -13,8 +14,7 @@ from stroma import Keys, fips_ipv6_address
 
 SERVICE_MANAGEMENT_MODES = {"independent", "mainstay-managed"}
 DEFAULT_ROOT_API_ALLOWED_NETWORKS = (
-    "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,"
-    "192.168.0.0/16,fc00::/7"
+    "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 )
 
 
@@ -43,7 +43,32 @@ class Settings:
     token_split: str = "off"
     token_consolidate: str = "off"
 
+    payment_requests: str = "off"
+    payment_relay: str = ""
+    payment_nsec: str = field(default="", repr=False)
+
     def __post_init__(self) -> None:
+        if self.payment_requests not in {"off", "on", "drain"}:
+            raise ValueError("CLEAR_PAYMENT_REQUESTS must be off, on or drain")
+        if self.payment_requests != "off":
+            relay = urlsplit(self.payment_relay)
+            if (
+                relay.scheme != "wss"
+                or not relay.hostname
+                or relay.username is not None
+                or relay.query
+                or relay.fragment
+                or len(self.payment_relay) > 240
+            ):
+                raise ValueError("configure CLEAR_PAYMENT_RELAY with a wss URL")
+            if not self.payment_nsec.startswith("nsec1"):
+                raise ValueError("configure CLEAR_PAYMENT_NSEC")
+            try:
+                receiver = Keys(priv_k=self.payment_nsec).public_key_bech32()
+            except StromaKeyError as exc:
+                raise ValueError("invalid CLEAR_PAYMENT_NSEC") from exc
+            if receiver in {self.mint_service_npub, self.root_authority_npub}:
+                raise ValueError("use a dedicated payment inbox key")
         if self.token_consolidate not in {"off", "on", "drain"}:
             raise ValueError("CLEAR_TOKEN_CONSOLIDATE must be off, on or drain")
         if self.token_split not in {"off", "on", "drain"}:
@@ -71,9 +96,7 @@ class Settings:
         if self.mint_service_management == "mainstay-managed" and not (
             self.mint_service_nsec
         ):
-            raise ValueError(
-                "mainstay-managed Clear requires CLEAR_MINT_SERVICE_NSEC"
-            )
+            raise ValueError("mainstay-managed Clear requires CLEAR_MINT_SERVICE_NSEC")
         for network in self.root_api_allowed_networks.split(","):
             if network.strip():
                 ip_network(network.strip())
@@ -120,6 +143,9 @@ class Settings:
                 None if url else Path(path or "./data/clear.sqlite3").expanduser()
             ),
             postgres_url=url,
+            payment_requests=os.getenv("CLEAR_PAYMENT_REQUESTS", "off"),
+            payment_relay=os.getenv("CLEAR_PAYMENT_RELAY", ""),
+            payment_nsec=os.getenv("CLEAR_PAYMENT_NSEC", ""),
             token_consolidate=os.getenv("CLEAR_TOKEN_CONSOLIDATE", "off"),
             token_split=os.getenv("CLEAR_TOKEN_SPLIT", "off"),
             token_refresh=os.getenv("CLEAR_TOKEN_REFRESH", "off"),

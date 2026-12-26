@@ -105,12 +105,22 @@ def create_app(
     if exchange_enabled:
         from clear import refresh
 
+    payments = None
+    if surface != "operator" and configured.payment_requests != "off":
+        from clear.payments import Payments
+
+        payments = Payments(store, configured)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store.initialize()
         if exchange_enabled:
             refresh.initialize(store)
-        yield
+        if payments:
+            async with payments.listen():
+                yield
+        else:
+            yield
 
     app = FastAPI(
         title="Clear",
@@ -366,6 +376,7 @@ def create_app(
                 **currency_alias_response(),
             },
             "policy": policy_response(),
+            **(payments.discovery() if payments else {}),
             **(refresh.discovery(configured) if exchange_enabled else {}),
             "nuts": {
                 "4": {
@@ -491,6 +502,9 @@ def create_app(
 
     if exchange_enabled:
         refresh.register(app, store, configured)
+
+    if payments:
+        payments.register(app)
 
     @app.post("/v1/swap")
     async def swap(request: SwapRequest):

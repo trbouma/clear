@@ -51,6 +51,11 @@ def _check_schema(db):
 
             reference.execute(SQLITE_TABLE)
             reference.execute(SQLITE_INDEX)
+        if ("table", "payment_requests") in actual:
+            from clear import payment_schema
+
+            reference.execute(payment_schema.SQLITE_TABLE)
+            reference.execute(payment_schema.SQLITE_INDEX)
         expected = _schema(reference)
         if actual != expected:
             raise BaselineError("schema differs from the Clear v5 manifest")

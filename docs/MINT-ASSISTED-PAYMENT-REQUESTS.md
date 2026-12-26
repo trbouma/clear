@@ -1,6 +1,10 @@
 # Mint-Assisted Payment Requests
 
-**Design proposal · Taskwell and Clear402 reference flow**
+**Experimental Clear pilot · Disabled by default**
+
+The mint implements quote creation, Nostr receipt, status and claim.
+The Taskwell and Clear402 integration below remains a proposal. Neither
+application needs to change for existing wallet transfers to continue.
 
 [Visitor overview](../website/mint-assisted-payment-requests.md) · [Gateway integration and cutover](GATEWAY-FUNDING-QUOTES.md) · [CMU transfer request profile](CMU-PAYMENT-REQUEST-DESIGN.md)
 
@@ -38,7 +42,7 @@ Taskwell still knows which credits it holds. It needs neither a relay
 subscription nor a Nostr signing key for these payments. Its sign-in and
 assignment permissions remain independent.
 
-## Reference transaction
+## Proposed gateway transaction
 
 1. Taskwell has 75 Inference Credits from Clear Brazil. Before requesting
    another 100, it saves a random creation retry key and a separate private
@@ -53,7 +57,7 @@ assignment permissions remain independent.
    receiver profile. Test the encoding against OakGate's scanner. Never
    include the claim credential, user identity or assignment in the QR.
 4. OakGate sends 100 credits. A Clear receiver durably records the
-   encrypted delivery before advancing its relay cursor. It validates the
+   encrypted candidate and rescans the open request window. It validates the
    recipient, request ID, amount, credit identity and proofs. Relay
    delivery alone cannot make the balance spendable.
 5. Under a quote lock, recheck eligibility and unspent inputs. Commit the
@@ -69,17 +73,52 @@ assignment permissions remain independent.
    uncertain exchange and recover before spending. Funding grants no
    permission to run an assignment.
 
-## Proposed contract
+## Mint API
 
-These routes are illustrative and unavailable today. Taskwell calls
-Clear402. The gateway forwards the operation to Clear using a pinned
-destination. Preserve the original mint binding across retries.
+Discover `clear_payment_requests` via `GET /v1/info`. The following routes
+belong to Clear. In the proposed gateway flow only Clear402 contacts
+them. This pilot accepts exact payments of existing credits, with zero
+fee. It neither issues new credits nor consolidates an existing balance.
 
 | Operation | Intended result |
 | --- | --- |
 | `POST /v1/payment/quote` | Bind credit, positive integer amount, claim verifier and retry identity. Return a quote ID, public request, expiry and initial state. |
 | `GET /v1/payment/quote/{id}` | Return minimal status to an authorized caller. Never return notes or private claim material. |
 | `POST /v1/payment/claim` | Require private claim authority. Return one cashuB token, amount, mint, unit and full keyset ID. Repeat claims recover the identical result. |
+
+### Client contract
+
+Generate two independent private 32-byte random values. Persist them and
+the intended credit identity securely before calling Clear. Send the first
+as the 64 lowercase hexadecimal characters of `Idempotency-Key`. Compute
+`claim_hash` as the lowercase hexadecimal SHA-256 digest of the **raw
+bytes** of the second. Do not hash its text representation. Send JSON
+with exactly these fields. Values below are abbreviated.
+
+```json
+{"unit":"cmu-…","keyset_id":"01…","amount":100,"claim_hash":"…"}
+```
+
+A successful creation returns `quote`, `status`, `mint`, `unit`, `keyset_id`,
+`amount`, `expires` (Unix seconds) and, while unpaid, `request`. Check all
+terms and the expected payment receiver and relay before displaying that
+single-use `creqA` string as a QR code. The request ID is the quote ID.
+Remove the QR at expiry or detection. The deadline is enforced by Clear,
+so an old QR image can still be scanned after it expires.
+
+Use `Authorization: Bearer <second-value-as-lowercase-hex>` for status and
+claim. This per-quote credential authorizes collection. Never place it
+in the QR or send it to a model. The claim body contains only
+`{"quote":"…"}`. A successful claim adds `token` to the terms and returns
+`CLAIMED`. Store that cashuB token once by quote ID. Repeated claims
+return the original token even after it is spent.
+
+Creation retries with the same key and terms return current state.
+A mismatch, new creation during drain or premature claim returns 409.
+A wrong credential or unknown quote returns 404 with valid header syntax.
+Malformed requests return 400, oversized bodies 413 and incorrect media
+types 415. On 429, 503 or transport failure back off and repeat the
+identical request. Never initiate a second transfer to resolve uncertainty.
 
 Keep credentials out of URLs, telemetry and logs. Suppress caching of
 sensitive responses. Never forward an arbitrary client-supplied mint URL.
@@ -100,25 +139,52 @@ inputs intact and provide a payer reconciliation path. A wallet can
 already have handed over bearer notes when a relay message is rejected.
 A timeout by itself cannot prove that those notes are safe to reuse.
 
-## Trust and rollout
+## Operator rollout
 
-Clear advertises a service identity and supports outbound delivery.
-An inbound payment service still needs a provisioned receiver, approved
-relays, protected keys, restart-safe cursors and overlapping replay scans.
-Bind a dedicated inbox key to the mint service identity where practical.
-Keep operator, attestation and treasury signing keys out of the listener.
-Check that OakGate permits the advertised relay before a pilot.
+1. Back up the ledger and secrets. Rehearse on a disposable clone. Keep
+   `CLEAR_PAYMENT_REQUESTS=off` while deploying. Off registers no routes,
+   listener or discovery entry and needs no additional tables.
+2. PostgreSQL requires the owner to run
+   `python -m clear.postgres_admin install-payments` once with
+   `CLEAR_MIGRATION_DATABASE_URL` and `CLEAR_POSTGRES_RUNTIME_ROLE` set.
+   This adds only `clear_payments.requests` and its index in an independent
+   schema. Existing refresh grants are insufficient. SQLite creates the
+   optional table on activation. See [data schema](CLEAR-MINT-DATA-SCHEMA.md).
+3. Provision a dedicated private `CLEAR_PAYMENT_NSEC` through protected
+   configuration. Keep it separate from treasury, root and service
+   attestation keys. Set `CLEAR_PAYMENT_RELAY` to an approved public
+   `wss://` relay that OakGate allows. The receiver signs relay challenges.
+   Compare the advertised receiver with the provisioned key. Never share
+   this inbox between independent deployments. Protect the mint master
+   secret and include it in recovery planning.
+4. Restrict the pilot to trusted callers at the reverse proxy. Use TLS,
+   rate limits and no credential or payload logging. Quote creation has
+   no customer API key. The service accepts four simultaneous HTTP
+   operations per process, 60 new quotes per minute and 10,000 total
+   retained quotes per ledger. No automatic deletion is performed.
+   Capacity exhaustion stops new quotes while leaving claims available.
+5. Set `CLEAR_PAYMENT_REQUESTS=on` on the public service and recreate it.
+   Verify discovery, authenticated relay delivery, settlement and claim
+   with test credits. An HTTP health check cannot verify relay access.
+   Set `drain` to stop new quotes while retaining receipt and claim.
+   Resolve all outstanding transfers and confirm recipients saved their
+   tokens before disabling or changing the inbox. Off suspends recovery
+   access and preserves the database.
 
-The mint sees the incoming and replacement notes. A gateway handling
-plaintext bearer tokens or claim secrets can take the value. Keep ordinary
-wallet receipt available. Resolve claim verification, acknowledgment,
-retention after claim, lost credentials, payer recovery, receiver key
-rotation and abuse limits before enabling the service. Never silently
-discard an unclaimed paid balance when a retry window ends.
+## Pilot boundaries
 
-Start disabled with disposable credits. Test duplicate and simultaneous
-payments, mixed CMUs, invalid and spent proofs, expiry races, claim attempts
-using only the QR, interrupted swaps and gateway failures after commit.
-Verify unchanged supply and exactly one local deposit after restart.
-Exercise SQLite and multiple receivers on PostgreSQL. Preserve old request
-routes until pending payments and direct change refreshes reconcile.
+Requests expire after 300 seconds. Settlement checks the deadline under
+the ledger writer lock. A validated candidate is encrypted before
+settlement. After restart the listener retries detected candidates and
+rescans open requests every four seconds. This pilot targets OakGate's
+current-time kind 1059 wrappers with a 60-second skew allowance. It scans
+up to four pages of 128 messages per poll. Heavy relay traffic, many
+messages in the same second, randomized older timestamps or outages can
+prevent timely delivery. Keep this a limited pilot.
+
+The mint sees both sides of the swap. A gateway handling plaintext tokens
+or claim secrets can take the value. There is no automatic refund or
+secret reset. Late and competing payments require payer reconciliation
+using the original delivery and proof states. Preserve claim credentials
+and the encrypted ledger. Before wider rollout, resolve payer recovery,
+abuse controls, long-term retention and acknowledgment of durable receipt.
