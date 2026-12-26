@@ -5,6 +5,9 @@ description: Receiver-created transfer requests for Mint Notes in one exact CMU.
 
 # CMU Transfer Requests
 
+For an application that wants Clear to operate its receiving inbox, see
+the proposed [Mint-Assisted Payment Requests](mint-assisted-payment-requests.md).
+
 A Clear transfer does not need to begin with a Lightning invoice. The receiving
 wallet can create a Cashu NUT-18 request for a particular Clear Mint Unit:
 

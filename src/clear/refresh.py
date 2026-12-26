@@ -19,6 +19,8 @@ from clear.treasury import blind_output, split_amount, unblind_signature
 
 PATH = "/v1/token/refresh"
 SPLIT_PATH = "/v1/token/split"
+CONSOLIDATE_PATH = "/v1/token/consolidate"
+MAX_TOKENS = 32
 MAX_SPLIT_AMOUNT = 2**31 - 1
 MAX_OUTPUTS = 128
 MAX_BODY = 65536
@@ -46,6 +48,16 @@ def discovery(settings):
         extensions["clear_token_split"] = {
             "path": SPLIT_PATH,
             "mode": settings.token_split,
+            "max_input_amount": MAX_SPLIT_AMOUNT,
+            "max_outputs": MAX_OUTPUTS,
+            **limits,
+        }
+    if settings.token_consolidate != "off":
+        extensions["clear_token_consolidate"] = {
+            "path": CONSOLIDATE_PATH,
+            "mode": settings.token_consolidate,
+            "min_tokens": 2,
+            "max_tokens": MAX_TOKENS,
             "max_input_amount": MAX_SPLIT_AMOUNT,
             "max_outputs": MAX_OUTPUTS,
             **limits,
@@ -88,9 +100,13 @@ def register(app, store, settings):
         app.post(PATH, name="refresh_token")(handler(store, settings, split=False))
     if settings.token_split != "off":
         app.post(SPLIT_PATH, name="split_token")(handler(store, settings, split=True))
+    if settings.token_consolidate != "off":
+        app.post(CONSOLIDATE_PATH, name="consolidate_tokens")(
+            handler(store, settings, consolidate=True)
+        )
 
 
-def handler(store, settings, *, split):
+def handler(store, settings, *, split=False, consolidate=False):
     slots = BoundedSemaphore(4)
 
     async def handle(request: Request):
@@ -107,6 +123,8 @@ def handler(store, settings, *, split):
         try:
             payload = json.loads(body, object_pairs_hook=tuple)
             fields = {"token", "amount"} if split else {"token"}
+            if consolidate:
+                fields = {"tokens"}
             if not isinstance(payload, tuple) or len(payload) != len(fields):
                 raise ValueError
             data = dict(payload)
@@ -117,11 +135,19 @@ def handler(store, settings, *, split):
                 return response(
                     400, "Expected a positive integer payment within limits"
                 )
-            token = data["token"]
-            if not isinstance(token, str) or not token.startswith("cashuB"):
-                raise ValueError
-            token.encode("ascii")
+            if consolidate:
+                token = data["tokens"]
+                if not isinstance(token, list) or not 2 <= len(token) <= MAX_TOKENS:
+                    raise ValueError
+            else:
+                token = data["token"]
+            for item in token if consolidate else [token]:
+                if not isinstance(item, str) or not item.startswith("cashuB"):
+                    raise ValueError
+                item.encode("ascii")
         except (ValueError, RecursionError):
+            if consolidate:
+                return response(400, f"Expected 2 to {MAX_TOKENS} cashuB tokens")
             if split:
                 return response(400, "Expected one cashuB token and an integer amount")
             return response(400, "Expected one cashuB token")
@@ -145,16 +171,21 @@ def handler(store, settings, *, split):
 def exchange(store, settings, token, secret, amount=None):
     # Separate one-way lookup, request binding and AEAD key. The ledger alone
     # cannot decrypt a receipt. The caller must save an independent random key.
-    # Preserve existing refresh receipts byte for byte. The split prefix also
-    # keeps capacity accounting separate without changing either ledger schema.
-    split = amount is not None
-    mode = settings.token_split if split else settings.token_refresh
-    domain = b"split-v1/" if split else b"refresh-v1/"
-    prefix = "split:" if split else ""
+    # Keep legacy receipt bindings unchanged. Bind every envelope in order.
+    consolidate = isinstance(token, list)
+    if consolidate:
+        mode = settings.token_consolidate
+        domain, prefix = b"consolidate-v1/", "consolidate:"
+        request = json.dumps(token, separators=(",", ":")).encode()
+    elif amount is not None:
+        mode = settings.token_split
+        domain, prefix = b"split-v1/", "split:"
+        request = amount.to_bytes(4, "big") + token.encode()
+    else:
+        mode = settings.token_refresh
+        domain, prefix = b"refresh-v1/", ""
+        request = token.encode()
     lookup = prefix + hmac.digest(secret, domain + b"lookup", "sha256").hex()
-    request = token.encode()
-    if split:
-        request = amount.to_bytes(4, "big") + request
     binding = hmac.digest(secret, domain + b"token/" + request, "sha256")
     cipher = AESGCM(hmac.digest(secret, domain + b"result", "sha256"))
     table = table_name(store)
@@ -168,7 +199,7 @@ def exchange(store, settings, token, secret, amount=None):
                 return response(
                     409,
                     "Retry key already used with another request"
-                    if split
+                    if prefix
                     else "Retry key already used with another token",
                 )
             sealed = bytes.fromhex(row["sealed"])
@@ -194,17 +225,22 @@ def exchange(store, settings, token, secret, amount=None):
             return response(409, "Recovery only. No matching active receipt")
         counts = db.execute(
             f"SELECT COUNT(*) AS total, COUNT(CASE WHEN expires > ? THEN 1 END) "
-            f"AS recent FROM {table} WHERE (substr(lookup, 1, 6) = 'split:') = ?",
-            (now + WINDOW - 60, split),
+            f"AS recent FROM {table} WHERE CASE "
+            "WHEN substr(lookup, 1, 6) = 'split:' THEN 'split:' "
+            "WHEN substr(lookup, 1, 12) = 'consolidate:' THEN 'consolidate:' "
+            "ELSE '' END = ?",
+            (now + WINDOW - 60, prefix),
         ).fetchone()
         if counts["total"] >= CAPACITY or counts["recent"] >= PER_MINUTE:
-            operation = "Split" if split else "Refresh"
+            operation = prefix.rstrip(":").capitalize() or "Refresh"
             return response(429, f"{operation} capacity reached. Retry later")
 
         active = store._keyset_for_unit(keyset.unit, connection=db)
         if active.id != keyset.id:
             raise ClearError("keyset changed")
-        result = swap_token(store, db, mint, keyset, verified, amount)
+        result = swap_token(
+            store, db, mint, keyset, verified, amount, consolidate=consolidate
+        )
         nonce = secrets.token_bytes(12)
         sealed = nonce + cipher.encrypt(nonce, json.dumps(result).encode(), binding)
         db.execute(
@@ -215,6 +251,21 @@ def exchange(store, settings, token, secret, amount=None):
 
 
 def validate_token(store, db, mint, token):
+    inputs = []
+    keyset = None
+    for envelope in token if isinstance(token, list) else [token]:
+        current, proofs = decode_inputs(
+            store, db, mint, envelope, MAX_PROOFS - len(inputs)
+        )
+        if keyset and (current.unit, current.id) != (keyset.unit, keyset.id):
+            raise ClearError("incompatible credits")
+        keyset = current
+        inputs.extend(proofs)
+    # Verify the union once, so overlaps within or across envelopes fail together.
+    return keyset, store._verify_inputs(inputs, keyset)
+
+
+def decode_inputs(store, db, mint, token, remaining):
     def resolve(origin, prefix):
         if origin != mint:
             raise ValueError
@@ -226,7 +277,7 @@ def validate_token(store, db, mint, token):
         return rows[0]["keyset_id"]
 
     try:
-        parsed = decode_token_v4(token, resolve_keyset=resolve, max_proofs=MAX_PROOFS)
+        parsed = decode_token_v4(token, resolve_keyset=resolve, max_proofs=remaining)
     except (ValueError, ArithmeticError) as exc:
         raise ClearError("invalid token") from exc
     entry = parsed["token"][0]
@@ -245,7 +296,7 @@ def validate_token(store, db, mint, token):
         ):
             raise ClearError("unsupported proof")
         inputs.append(Proof(**item))
-    return keyset, store._verify_inputs(inputs, keyset)
+    return keyset, inputs
 
 
 def split_denominations(value, largest):
@@ -256,9 +307,16 @@ def split_denominations(value, largest):
     return [largest] * count + (split_amount(remainder) if remainder else [])
 
 
-def swap_token(store, db, mint, keyset, verified, payment=None):
+def swap_token(store, db, mint, keyset, verified, payment=None, *, consolidate=False):
     amounts = [proof.amount for proof, _ in verified]
-    if payment is not None:
+    if consolidate:
+        total = sum(amounts)
+        if not 0 < total <= MAX_SPLIT_AMOUNT:
+            raise ClearError("invalid consolidation")
+        amounts = split_denominations(total, max(keyset.public_keys))
+        if len(amounts) > MAX_OUTPUTS:
+            raise ClearError("too many outputs")
+    elif payment is not None:
         total = sum(amounts)
         if not 0 < payment < total <= MAX_SPLIT_AMOUNT:
             raise ClearError("invalid split")

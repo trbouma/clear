@@ -158,6 +158,12 @@ How could a display give a visitor one credit while keeping the other 122?
 [Mint-Assisted Token Splitting](token-splitting.md) lets a trusted mint
 divide an existing allowance without issuing any new credits.
 
+## Receiving credits through a gateway
+
+How could Taskwell accept a 100-credit top-up without managing a payment
+inbox? Follow the [proposed transfer through Clear402](mint-assisted-payment-requests.md)
+from the OakGate scan to the updated working balance.
+
 ## The rule that keeps Clear clear
 
 <div class="clear-rule" markdown>

@@ -41,8 +41,11 @@ class Settings:
 
     token_refresh: str = "off"
     token_split: str = "off"
+    token_consolidate: str = "off"
 
     def __post_init__(self) -> None:
+        if self.token_consolidate not in {"off", "on", "drain"}:
+            raise ValueError("CLEAR_TOKEN_CONSOLIDATE must be off, on or drain")
         if self.token_split not in {"off", "on", "drain"}:
             raise ValueError("CLEAR_TOKEN_SPLIT must be off, on or drain")
         if self.token_refresh not in {"off", "on", "drain"}:
@@ -117,6 +120,7 @@ class Settings:
                 None if url else Path(path or "./data/clear.sqlite3").expanduser()
             ),
             postgres_url=url,
+            token_consolidate=os.getenv("CLEAR_TOKEN_CONSOLIDATE", "off"),
             token_split=os.getenv("CLEAR_TOKEN_SPLIT", "off"),
             token_refresh=os.getenv("CLEAR_TOKEN_REFRESH", "off"),
             master_secret=master_secret,

@@ -45,6 +45,8 @@ nav:
       - Protocol Model: protocol-model.md
       - Mint-Assisted Token Refresh: token-refresh.md
       - Mint-Assisted Token Splitting: token-splitting.md
+      - Mint-Assisted Token Consolidation: token-consolidation.md
+      - Mint-Assisted Payment Requests: mint-assisted-payment-requests.md
       - CMU Transfer Requests: payment-requests.md
       - Product Family: product-family.md
   - Policy Briefs:

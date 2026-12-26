@@ -98,7 +98,9 @@ def create_app(
     store = build_store(configured)
     keyset = store.keyset
     exchange_enabled = surface != "operator" and (
-        configured.token_refresh != "off" or configured.token_split != "off"
+        configured.token_refresh != "off"
+        or configured.token_split != "off"
+        or configured.token_consolidate != "off"
     )
     if exchange_enabled:
         from clear import refresh

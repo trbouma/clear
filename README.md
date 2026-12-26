@@ -101,6 +101,17 @@ It is experimental and disabled by default. `CLEAR_TOKEN_SPLIT` is independent
 of `CLEAR_TOKEN_REFRESH`. Both use the same optional recovery table.
 See the [visitor overview](website/token-splitting.md).
 
+[Mint-Assisted Token Consolidation](docs/MINT-ASSISTED-TOKEN-CONSOLIDATION.md)
+combines two or more compatible tokens into one fresh token of equal total
+value. It uses the same optional recovery table and is independently
+disabled by default. See the [visitor overview](website/token-consolidation.md)
+and the [proposed funding quote flow](docs/GATEWAY-FUNDING-QUOTES.md).
+
+[Mint-Assisted Payment Requests](docs/MINT-ASSISTED-PAYMENT-REQUESTS.md)
+proposes a way for Taskwell to receive existing credits through Clear402
+while Clear operates the payment inbox. See the
+[100-credit example](website/mint-assisted-payment-requests.md).
+
 ## Current milestone
 
 - Cashu-compatible key discovery, swap, and proof-state endpoints
