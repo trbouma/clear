@@ -40,7 +40,7 @@ mint assistance only by explicit choice, with no silent fallback.
 
 ## Mint contract
 
-The opt-in Clear extension `POST /v1/token/refresh` accepts one ordinary bearer `cashuB` token in a private HTTPS request body
+The opt-in Clear extension `POST /v1/token/refresh` accepts one ordinary bearer V4 token (`cashuB` or `cashub1`) in a private HTTPS request body
 and an independent, secret `Idempotency-Key`. The caller pins the trusted
 mint origin, canonical CMU and full keyset independently of the token.
 Never follow redirects or contact a URL supplied by the token.
@@ -50,7 +50,7 @@ Never follow redirects or contact a URL supplied by the token.
    keyset. Reject foreign, mixed, duplicate, conditional or invalid proofs.
 2. Use the same verification and spent-state rules as a normal swap.
    Create fresh outputs for the entire input value. Limit the first
-   version to zero fees. Return a fresh `cashuB` token with the mint,
+   version to zero fees. Return a fresh token (default `cashuB`) with the mint,
    canonical unit, full keyset ID and amount for client checks.
 3. Commit the input spend, output signatures, swap audit and encrypted
    recovery result in **one database transaction**. Both routes use the same
@@ -68,6 +68,21 @@ Before submitting, the client locks the token and durably saves the exact
 request and a fresh random 32-byte retry secret in encrypted storage.
 Use a different secret from the purchase. **The old token alone must never
 retrieve its replacement.** The service that made change already knows it.
+
+For refresh, splitting and consolidation, restore each Acorn Bech32m
+envelope to its exact `cashuB` spelling before binding the request. Preserve
+Base64 padding, CBOR bytes, split amount and list order. Never normalize
+existing `cashuB` inputs or reserialize their proofs for receipt lookup.
+The encrypted result remains in standard form. The optional
+`X-Clear-Token-Format: bech32m` header controls response presentation only,
+including on payment claims. No recovery table migration is required.
+
+The sharing format uses the `cashub` prefix, a separator `1`, one five-bit
+word recording the original padding count, the unchanged CBOR bytes in
+zero-padded five-bit groups and a six-character Bech32m checksum. Accept
+lowercase or uppercase as a whole. The reconstructed token is limited to
+128 KiB for Acorn compatibility. Existing smaller HTTP limits still apply.
+This is an Acorn extension, distinct from NUT-26 payment requests.
 
 Bind a protected lookup of the secret to a digest of the request. Check
 for a committed retry before rejecting spent inputs. An identical retry

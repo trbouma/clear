@@ -21,7 +21,7 @@ from clear import payments
 from clear.main import create_app
 from clear.payments import CLAIM, QUOTE
 from clear.postgres_admin import install_payments
-from clear.tokens import decode_token_v4
+from clear.tokens import bech32m_to_cashub, decode_token_v4
 
 
 @pytest.fixture(autouse=True)
@@ -188,8 +188,14 @@ def contract(config):
         assert status(c, ref, auth) == "PAID"
         assert create(c, args)["status"] == "PAID"
         assert c.post(QUOTE, json=data, headers=params(c)[1]).status_code == 409
+        invalid = {**auth, "X-Clear-Token-Format": "invalid"}
+        assert claim(c, ref, invalid).status_code == 400
+        assert status(c, ref, auth) == "PAID"
+        shared = claim(c, ref, {**auth, "X-Clear-Token-Format": "bech32m"})
+        assert shared.status_code == 200
         r = claim(c, ref, auth)
         assert r.status_code == 200 and r.json()["amount"] == 8
+        assert bech32m_to_cashub(shared.json()["token"]) == r.json()["token"]
         assert r.json()["token"] not in saved
         assert status(c, ref, auth) == "CLAIMED"
         (new,) = decode_token_v4(r.json()["token"])["token"][0]["proofs"]

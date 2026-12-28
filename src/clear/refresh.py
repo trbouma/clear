@@ -11,6 +11,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from clear import token_sharing
 from clear.models import BlindedMessage, Proof
 from clear.refresh_schema import SQLITE_INDEX, SQLITE_TABLE
 from clear.store import ClearError
@@ -95,6 +96,24 @@ def response(status, detail):
     )
 
 
+def requested_format(request):
+    values = request.headers.getlist("x-clear-token-format")
+    if not values:
+        return "cashuB"
+    if len(values) != 1 or values[0] not in ("cashuB", "bech32m"):
+        raise ValueError("Unsupported token format")
+    return values[0]
+
+
+def token_response(result, token_format):
+    # Only format the outgoing representation. All durable results remain V4.
+    if token_format == "bech32m":
+        legs = [result] if "token" in result else [result["payment"], result["change"]]
+        for leg in legs:
+            leg["token"] = token_sharing.wrap(leg["token"])
+    return response(200, result)
+
+
 def register(app, store, settings):
     if settings.token_refresh != "off":
         app.post(PATH, name="refresh_token")(handler(store, settings, split=False))
@@ -121,6 +140,10 @@ def handler(store, settings, *, split=False, consolidate=False):
                 return response(413, "Request too large")
             body.extend(chunk)
         try:
+            token_format = requested_format(request)
+        except ValueError:
+            return response(400, "Unsupported token format")
+        try:
             payload = json.loads(body, object_pairs_hook=tuple)
             fields = {"token", "amount"} if split else {"token"}
             if consolidate:
@@ -142,20 +165,28 @@ def handler(store, settings, *, split=False, consolidate=False):
             else:
                 token = data["token"]
             for item in token if consolidate else [token]:
-                if not isinstance(item, str) or not item.startswith("cashuB"):
+                if not isinstance(item, str) or not (
+                    item.startswith("cashuB") or token_sharing.is_shared(item)
+                ):
                     raise ValueError
                 item.encode("ascii")
         except (ValueError, RecursionError):
             if consolidate:
-                return response(400, f"Expected 2 to {MAX_TOKENS} cashuB tokens")
+                return response(400, f"Expected 2 to {MAX_TOKENS} V4 tokens")
             if split:
-                return response(400, "Expected one cashuB token and an integer amount")
-            return response(400, "Expected one cashuB token")
+                return response(400, "Expected one V4 token and an integer amount")
+            return response(400, "Expected one V4 token")
         if not slots.acquire(blocking=False):
             return response(503, "Busy. Retry the identical request")
         try:
             return await run_in_threadpool(
-                exchange, store, settings, token, bytes.fromhex(keys[0]), amount
+                exchange,
+                store,
+                settings,
+                token,
+                bytes.fromhex(keys[0]),
+                amount,
+                token_format,
             )
         except ClearError:
             return response(400, "Invalid, unsupported or spent Mint Notes")
@@ -168,7 +199,18 @@ def handler(store, settings, *, split=False, consolidate=False):
     return handle
 
 
-def exchange(store, settings, token, secret, amount=None):
+def exchange(store, settings, token, secret, amount=None, token_format="cashuB"):
+    # Decode under the worker limit, before binding or taking a database lock.
+    def original(value):
+        return token_sharing.unwrap(value) if token_sharing.is_shared(value) else value
+
+    try:
+        token = (
+            [original(t) for t in token] if isinstance(token, list) else original(token)
+        )
+    except ValueError:
+        return response(400, "Invalid Bech32m token")
+
     # Separate one-way lookup, request binding and AEAD key. The ledger alone
     # cannot decrypt a receipt. The caller must save an independent random key.
     # Keep legacy receipt bindings unchanged. Bind every envelope in order.
@@ -203,8 +245,9 @@ def exchange(store, settings, token, secret, amount=None):
                     else "Retry key already used with another token",
                 )
             sealed = bytes.fromhex(row["sealed"])
-            return response(
-                200, json.loads(cipher.decrypt(sealed[:12], sealed[12:], binding))
+            return token_response(
+                json.loads(cipher.decrypt(sealed[:12], sealed[12:], binding)),
+                token_format,
             )
         return None
 
@@ -247,7 +290,7 @@ def exchange(store, settings, token, secret, amount=None):
             f"INSERT INTO {table} (lookup, binding, sealed, expires) VALUES (?,?,?,?)",
             (lookup, binding.hex(), sealed.hex(), store._now() + WINDOW),
         )
-        return response(200, result)
+        return token_response(result, token_format)
 
 
 def validate_token(store, db, mint, token):

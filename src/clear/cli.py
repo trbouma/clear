@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,9 +17,7 @@ from clear.main import create_app
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
         prog="clear",
-        description=(
-            "Run Clear - Credit-Liability Ecash: Authorized and Redeemable."
-        ),
+        description=("Run Clear - Credit-Liability Ecash: Authorized and Redeemable."),
     )
     result.add_argument("--host", default="127.0.0.1")
     result.add_argument("--port", type=int, default=3339)
@@ -32,11 +31,35 @@ def parser() -> argparse.ArgumentParser:
         help="API surface to serve.",
     )
     result.add_argument("--log-level", default="info")
+    commands = result.add_subparsers(dest="command")
+    convert = commands.add_parser("token-convert", help="Convert one V4 token offline")
+    convert.add_argument("--to", choices=("bech32m", "cashuB"), required=True)
     return result
 
 
 def main() -> None:
-    args = parser().parse_args()
+    cli = parser()
+    args = cli.parse_args()
+    if args.command == "token-convert":
+        from getpass import getpass
+
+        from clear.token_sharing import MAX_SHARED
+        from clear.tokens import bech32m_to_cashub, cashub_to_bech32m
+
+        convert = cashub_to_bech32m if args.to == "bech32m" else bech32m_to_cashub
+        token = (
+            getpass("Private token: ")
+            if sys.stdin.isatty()
+            else sys.stdin.read(MAX_SHARED + 16)
+        )
+        try:
+            if len(token) >= MAX_SHARED + 16:
+                raise ValueError
+            result = convert(token)
+        except ValueError:
+            cli.error("Invalid token or unsupported keyset")
+        print(result)
+        return
     settings = Settings.from_env()
     overrides = {}
     if args.database is not None:

@@ -33,6 +33,43 @@ For example, `POST /v1/treasury/quotes/{quote_id}/authorize` requires a
 valid signed instruction, authority for the unit and enabled treasury
 operations. See [treasurer onboarding](treasurer-onboarding.md).
 
+## Sharing Mint Notes with Bech32m
+
+OakGate can share a Clear token as a single alphanumeric word starting
+with `cashub1`. This makes the token easier to select in a message. The
+word and its original `cashuB` token spend **the same Mint Notes**.
+Keep both private. A valid checksum does not establish that a token is unspent.
+
+Clear accepts either spelling in the existing JSON token fields for refresh,
+split and consolidation. A list may mix formats, subject to the same mint,
+CMU, keyset, duplicate proof and request size checks. Use bare tokens in HTTP
+requests. For a Bech32m response on those operations or a payment claim, send
+the optional header below.
+
+```http
+X-Clear-Token-Format: bech32m
+```
+
+The default is `cashuB`. The header applies to both payment and change in a
+split. Keep the original request and recovery credentials. Changing only the
+response format on a retry returns the same Mint Notes. Blinded issuance,
+swaps and payment request codes keep their existing formats.
+
+### Offline conversion
+
+Use the hidden prompt or pipe a token on standard input. On macOS, these
+commands copy the result without printing it to the terminal.
+
+```sh
+poetry run clear token-convert --to bech32m | pbcopy
+poetry run clear token-convert --to cashuB | pbcopy
+```
+
+Use the first command for sharing with compatible wallets and the second
+for standard Cashu applications. Each command takes a separate input.
+Offline conversion needs complete keyset IDs. It does not contact a mint
+or change the spent state. Legacy `cashuA` remains separate.
+
 ## Mint-Assisted Token Refresh
 
 This optional [higher-trust exchange](token-refresh.md) is off by default.

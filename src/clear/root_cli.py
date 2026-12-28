@@ -231,7 +231,7 @@ def retire(args) -> int:
     if not raw:
         raise TreasuryError("CMU amount, Cashu token, or proof JSON must be supplied")
 
-    if raw.startswith("cashu"):
+    if raw.startswith(("cashu", "CASHUB1")):
         retired = retire_token(
             _api_url(args),
             _operator_token(),
@@ -843,7 +843,7 @@ def parser(*, prog: str = "clear-root") -> argparse.ArgumentParser:
         "value",
         nargs="?",
         help=(
-            "CMU amount from the root wallet or a cashuB or cashuA token. "
+            "CMU amount from the root wallet or a cashuB, cashub1 or cashuA token. "
             "Reads a token "
             "or proof JSON from stdin when omitted."
         ),
@@ -863,7 +863,7 @@ def parser(*, prog: str = "clear-root") -> argparse.ArgumentParser:
     redeem_parser.add_argument(
         "value",
         nargs="?",
-        help="cashuB or cashuA token string. Reads from stdin when omitted.",
+        help="cashuB, cashub1 or cashuA token string. Reads from stdin when omitted.",
     )
     redeem_parser.add_argument("--proofs-file", default=None, help=argparse.SUPPRESS)
     redeem_parser.add_argument("--memo", default=None, help="Optional retirement memo.")

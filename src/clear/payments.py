@@ -18,7 +18,15 @@ from starlette.concurrency import run_in_threadpool
 from stroma import BasicKeySigner, Entities, GiftWrap, Keys, RelayClient
 
 from clear import payment_schema
-from clear.refresh import MAX_BODY, MAX_PROOFS, response, swap_token, validate_token
+from clear.refresh import (
+    MAX_BODY,
+    MAX_PROOFS,
+    requested_format,
+    response,
+    swap_token,
+    token_response,
+    validate_token,
+)
 from clear.store import ClearError
 from clear.tokens import encode_token_v4
 
@@ -257,7 +265,7 @@ class Payments:
         raw = bytes.fromhex(row["sealed"])
         return self.cipher.decrypt(raw[:12], raw[12:], aad).decode()
 
-    def read(self, ref, verifier, claim):
+    def read(self, ref, verifier, claim, token_format="cashuB"):
         with self.store._connection() as db:
             row = self.lookup(db, ref)
         if not authorized(row, verifier):
@@ -276,7 +284,7 @@ class Payments:
                     WHERE quote=? AND state='PAID'""",
                     (ref,),
                 )
-        return response(200, result)
+        return token_response(result, token_format)
 
     def register(self, app):
         app.state.payments = self
@@ -337,7 +345,10 @@ class Payments:
             ):
                 raise ValueError
             verifier = hashlib.sha256(bytes.fromhex(auth[7:])).hexdigest()
-            return await run_in_threadpool(self.read, ref, verifier, op == "claim")
+            token_format = requested_format(request) if op == "claim" else "cashuB"
+            return await run_in_threadpool(
+                self.read, ref, verifier, op == "claim", token_format
+            )
         except (TypeError, ValueError, RecursionError):
             return response(400, "Invalid payment request")
         except Exception:

@@ -11,6 +11,8 @@ from typing import Any
 
 import cbor2
 
+from clear import token_sharing
+
 
 def _base64_urlsafe(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
@@ -91,6 +93,7 @@ def encode_token_v4(
     proofs: list[dict[str, Any]],
     unit: str,
     memo: str | None = None,
+    token_format: str = "cashuB",
 ) -> str:
     """Encode NUT-00 TokenV4, retaining full keyset IDs and custom units."""
     if not proofs:
@@ -125,6 +128,10 @@ def encode_token_v4(
     token = "cashuB" + _base64_urlsafe(cbor2.dumps(payload))
     if len(token) > MAX_TOKEN_LENGTH:
         raise ValueError("token exceeds size limit")
+    if token_format == "bech32m":
+        return token_sharing.wrap(token)
+    if token_format != "cashuB":
+        raise ValueError("Unsupported V4 token format")
     return token
 
 
@@ -142,6 +149,8 @@ def decode_token_v4(
     token = token.removeprefix("cashu:")
     if len(token) > MAX_TOKEN_LENGTH:
         raise ValueError("token exceeds size limit")
+    if token_sharing.is_shared(token):
+        token = token_sharing.unwrap(token)
     if not token.startswith("cashuB"):
         raise ValueError("expected a Cashu TokenV4 string with cashuB prefix")
     encoded = token[6:]
@@ -222,6 +231,26 @@ def decode_token(
     token = token.strip()
     if len(token) > MAX_TOKEN_LENGTH:
         raise ValueError("token exceeds size limit")
-    if token.removeprefix("cashu:").startswith("cashuB"):
+    value = token.removeprefix("cashu:")
+    if value.startswith("cashuB") or token_sharing.is_shared(value):
         return decode_token_v4(token, resolve_keyset=resolve_keyset)
     return decode_token_v3(token)
+
+
+def cashub_to_bech32m(
+    token: str, *, resolve_keyset: KeysetResolver | None = None
+) -> str:
+    """Validate and share an existing V4 token without reissuing its Mint Notes."""
+    value = token.strip().removeprefix("cashu:")
+    shared = token_sharing.wrap(value)
+    decode_token_v4(value, resolve_keyset=resolve_keyset)
+    return shared
+
+
+def bech32m_to_cashub(
+    token: str, *, resolve_keyset: KeysetResolver | None = None
+) -> str:
+    """Restore the original V4 string, including optional Base64 padding."""
+    value = token_sharing.unwrap(token.strip().removeprefix("cashu:"))
+    decode_token_v4(value, resolve_keyset=resolve_keyset)
+    return value
